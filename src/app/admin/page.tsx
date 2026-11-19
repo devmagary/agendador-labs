@@ -28,6 +28,8 @@ import {
   Edit3, 
   FlaskConical, 
   KeyRound,
+  Salad,
+  HardHat,
 } from "lucide-react";
 import { Header } from "@/components/Header";
 import { RoleBadge } from "@/components/RoleBadge";
@@ -53,6 +55,8 @@ interface CustomQuotaDoc {
     Manutec?: number;
     Robotica?: number;
     Biologia?: number;
+    Nutricao?: number;
+    SegurancaTrabalho?: number;
   };
   updatedAt?: unknown;
   updatedBy?: string;
@@ -77,17 +81,35 @@ export default function AdminPage() {
   const [savedWeeklyQuota, setSavedWeeklyQuota] = useState<number>(4);
   const [usePerLabQuotaInput, setUsePerLabQuotaInput] = useState<boolean>(false);
   const [savedUsePerLabQuota, setSavedUsePerLabQuota] = useState<boolean>(false);
-  const [labQuotasInput, setLabQuotasInput] = useState<{ LabTec: number; Manutec: number; Robotica: number; Biologia: number }>({
+  const [labQuotasInput, setLabQuotasInput] = useState<{
+    LabTec: number;
+    Manutec: number;
+    Robotica: number;
+    Biologia: number;
+    Nutricao: number;
+    SegurancaTrabalho: number;
+  }>({
     LabTec: 2,
     Manutec: 2,
     Robotica: 2,
     Biologia: 2,
+    Nutricao: 2,
+    SegurancaTrabalho: 2,
   });
-  const [savedLabQuotas, setSavedLabQuotas] = useState<{ LabTec: number; Manutec: number; Robotica: number; Biologia: number }>({
+  const [savedLabQuotas, setSavedLabQuotas] = useState<{
+    LabTec: number;
+    Manutec: number;
+    Robotica: number;
+    Biologia: number;
+    Nutricao: number;
+    SegurancaTrabalho: number;
+  }>({
     LabTec: 2,
     Manutec: 2,
     Robotica: 2,
     Biologia: 2,
+    Nutricao: 2,
+    SegurancaTrabalho: 2,
   });
   const [hideWeekendsInput, setHideWeekendsInput] = useState<boolean>(false);
   const [savedHideWeekends, setSavedHideWeekends] = useState<boolean>(false);
@@ -100,11 +122,20 @@ export default function AdminPage() {
   const [customQuotasList, setCustomQuotasList] = useState<CustomQuotaDoc[]>([]);
   const [targetCustomProfName, setTargetCustomProfName] = useState("");
   const [customWeeklyQuotaInput, setCustomWeeklyQuotaInput] = useState<number>(4);
-  const [customLabQuotasInput, setCustomLabQuotasInput] = useState<{ LabTec: number; Manutec: number; Robotica: number; Biologia: number }>({
+  const [customLabQuotasInput, setCustomLabQuotasInput] = useState<{
+    LabTec: number;
+    Manutec: number;
+    Robotica: number;
+    Biologia: number;
+    Nutricao: number;
+    SegurancaTrabalho: number;
+  }>({
     LabTec: 2,
     Manutec: 2,
     Robotica: 2,
     Biologia: 2,
+    Nutricao: 2,
+    SegurancaTrabalho: 2,
   });
   const [isSavingCustomQuota, setIsSavingCustomQuota] = useState(false);
   const [customQuotaMsg, setCustomQuotaMsg] = useState("");
@@ -116,7 +147,9 @@ export default function AdminPage() {
         labQuotasInput.LabTec !== savedLabQuotas.LabTec ||
         labQuotasInput.Manutec !== savedLabQuotas.Manutec ||
         labQuotasInput.Robotica !== savedLabQuotas.Robotica ||
-        labQuotasInput.Biologia !== savedLabQuotas.Biologia
+        labQuotasInput.Biologia !== savedLabQuotas.Biologia ||
+        labQuotasInput.Nutricao !== savedLabQuotas.Nutricao ||
+        labQuotasInput.SegurancaTrabalho !== savedLabQuotas.SegurancaTrabalho
       ) return true;
     } else {
       if (weeklyQuotaInput !== savedWeeklyQuota) return true;
@@ -177,8 +210,18 @@ export default function AdminPage() {
           const qManutec = Number(data.quotaPerLab.Manutec) || 2;
           const qRobotica = Number(data.quotaPerLab.Robotica) || 2;
           const qBiologia = Number(data.quotaPerLab.Biologia) || 2;
-          setLabQuotasInput({ LabTec: qLabTec, Manutec: qManutec, Robotica: qRobotica, Biologia: qBiologia });
-          setSavedLabQuotas({ LabTec: qLabTec, Manutec: qManutec, Robotica: qRobotica, Biologia: qBiologia });
+          const qNutricao = Number(data.quotaPerLab.Nutricao) || 2;
+          const qSegurancaTrabalho = Number(data.quotaPerLab.SegurancaTrabalho) || 2;
+          const parsedQuotas = {
+            LabTec: qLabTec,
+            Manutec: qManutec,
+            Robotica: qRobotica,
+            Biologia: qBiologia,
+            Nutricao: qNutricao,
+            SegurancaTrabalho: qSegurancaTrabalho,
+          };
+          setLabQuotasInput(parsedQuotas);
+          setSavedLabQuotas(parsedQuotas);
         }
         if (typeof data.hideWeekends === "boolean") {
           setHideWeekendsInput(data.hideWeekends);
@@ -274,6 +317,8 @@ export default function AdminPage() {
           Manutec: Number(existing.quotaPerLab.Manutec) || 2,
           Robotica: Number(existing.quotaPerLab.Robotica) || 2,
           Biologia: Number(existing.quotaPerLab.Biologia) || 2,
+          Nutricao: Number(existing.quotaPerLab.Nutricao) || 2,
+          SegurancaTrabalho: Number(existing.quotaPerLab.SegurancaTrabalho) || 2,
         });
       }
     } else {
@@ -304,6 +349,8 @@ export default function AdminPage() {
           Manutec: Number(customLabQuotasInput.Manutec),
           Robotica: Number(customLabQuotasInput.Robotica),
           Biologia: Number(customLabQuotasInput.Biologia),
+          Nutricao: Number(customLabQuotasInput.Nutricao),
+          SegurancaTrabalho: Number(customLabQuotasInput.SegurancaTrabalho),
         },
         updatedAt: serverTimestamp(),
         updatedBy: user?.name || "Coordenador",
@@ -311,7 +358,7 @@ export default function AdminPage() {
 
       if (user) {
         const detailsStr = usePerLabQuotaInput
-          ? `(LabTec: ${customLabQuotasInput.LabTec}, Manutec: ${customLabQuotasInput.Manutec}, Robótica: ${customLabQuotasInput.Robotica}, Biologia: ${customLabQuotasInput.Biologia})`
+          ? `(LabTec: ${customLabQuotasInput.LabTec}, Manutec: ${customLabQuotasInput.Manutec}, Robótica: ${customLabQuotasInput.Robotica}, Biologia: ${customLabQuotasInput.Biologia}, Nutrição: ${customLabQuotasInput.Nutricao}, Segurança: ${customLabQuotasInput.SegurancaTrabalho})`
           : `(${customWeeklyQuotaInput} aulas/sem)`;
 
         await addDoc(collection(db, "logs"), {
@@ -366,7 +413,14 @@ export default function AdminPage() {
       return;
     }
     if (usePerLabQuotaInput) {
-      if (labQuotasInput.LabTec < 1 || labQuotasInput.Manutec < 1 || labQuotasInput.Robotica < 1 || labQuotasInput.Biologia < 1) {
+      if (
+        labQuotasInput.LabTec < 1 ||
+        labQuotasInput.Manutec < 1 ||
+        labQuotasInput.Robotica < 1 ||
+        labQuotasInput.Biologia < 1 ||
+        labQuotasInput.Nutricao < 1 ||
+        labQuotasInput.SegurancaTrabalho < 1
+      ) {
         setError("A cota de cada laboratório deve ser de pelo menos 1 aula.");
         return;
       }
@@ -383,6 +437,8 @@ export default function AdminPage() {
           Manutec: Number(labQuotasInput.Manutec),
           Robotica: Number(labQuotasInput.Robotica),
           Biologia: Number(labQuotasInput.Biologia),
+          Nutricao: Number(labQuotasInput.Nutricao),
+          SegurancaTrabalho: Number(labQuotasInput.SegurancaTrabalho),
         },
         hideWeekends: hideWeekendsInput,
         secretaryQuotaOverride: secretaryOverrideInput,
@@ -392,7 +448,7 @@ export default function AdminPage() {
 
       if (user) {
         const quotaSummary = usePerLabQuotaInput
-          ? `Cotas Isoladas por Lab (LabTec: ${labQuotasInput.LabTec}, Manutec: ${labQuotasInput.Manutec}, Robótica: ${labQuotasInput.Robotica}, Biologia: ${labQuotasInput.Biologia})`
+          ? `Cotas Isoladas por Lab (LabTec: ${labQuotasInput.LabTec}, Manutec: ${labQuotasInput.Manutec}, Robótica: ${labQuotasInput.Robotica}, Biologia: ${labQuotasInput.Biologia}, Nutrição: ${labQuotasInput.Nutricao}, Segurança: ${labQuotasInput.SegurancaTrabalho})`
           : `Cota Global: ${weeklyQuotaInput} aulas`;
 
         await addDoc(collection(db, "logs"), {
@@ -655,7 +711,7 @@ export default function AdminPage() {
                     Ativo agora:{" "}
                     <strong className="text-gray-900 dark:text-white font-bold">
                       {savedUsePerLabQuota
-                        ? `Cotas Isoladas (LabTec: ${savedLabQuotas.LabTec}, Manutec: ${savedLabQuotas.Manutec}, Robótica: ${savedLabQuotas.Robotica}, Biologia: ${savedLabQuotas.Biologia} aulas/sem)`
+                        ? `Cotas Isoladas (LabTec: ${savedLabQuotas.LabTec}, Manutec: ${savedLabQuotas.Manutec}, Robótica: ${savedLabQuotas.Robotica}, Biologia: ${savedLabQuotas.Biologia}, Nutrição: ${savedLabQuotas.Nutricao}, Segurança: ${savedLabQuotas.SegurancaTrabalho} aulas/sem)`
                         : `${savedWeeklyQuota} aulas/semana (Global)`}
                     </strong>
                   </span>
@@ -937,6 +993,104 @@ export default function AdminPage() {
                         </div>
                       </div>
                     </div>
+
+                    {/* NUTRICAO INPUT */}
+                    <div className="p-3 rounded-xl bg-lime-50/60 dark:bg-lime-950/30 border border-lime-100 dark:border-lime-900/50 space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-bold text-lime-950 dark:text-lime-200 flex items-center gap-1.5">
+                          <Salad className="w-3.5 h-3.5 text-lime-600 dark:text-lime-400" /> Nutrição
+                        </span>
+                        <span className="text-xs font-black text-lime-600 dark:text-lime-400">
+                          {labQuotasInput.Nutricao} {labQuotasInput.Nutricao === 1 ? "aula" : "aulas"}/sem
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setLabQuotasInput(prev => ({ ...prev, Nutricao: Math.max(1, prev.Nutricao - 1) }))}
+                            className="w-7 h-7 rounded-lg bg-white dark:bg-gray-800 border border-lime-200 dark:border-lime-800 text-lime-700 dark:text-lime-300 font-bold text-sm flex items-center justify-center hover:bg-lime-100 dark:hover:bg-lime-900/50 transition-colors"
+                          >
+                            -
+                          </button>
+                          <span className="w-7 text-center font-bold text-sm text-gray-900 dark:text-white">
+                            {labQuotasInput.Nutricao}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setLabQuotasInput(prev => ({ ...prev, Nutricao: Math.min(20, prev.Nutricao + 1) }))}
+                            className="w-7 h-7 rounded-lg bg-white dark:bg-gray-800 border border-lime-200 dark:border-lime-800 text-lime-700 dark:text-lime-300 font-bold text-sm flex items-center justify-center hover:bg-lime-100 dark:hover:bg-lime-900/50 transition-colors"
+                          >
+                            +
+                          </button>
+                        </div>
+                        <div className="flex items-center gap-1">
+                          {[1, 2, 3, 4].map(n => (
+                            <button
+                              key={n}
+                              type="button"
+                              onClick={() => setLabQuotasInput(prev => ({ ...prev, Nutricao: n }))}
+                              className={`px-1.5 py-0.5 text-[10px] font-bold rounded ${
+                                labQuotasInput.Nutricao === n
+                                  ? "bg-lime-600 text-white"
+                                  : "bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 border border-gray-200 dark:border-gray-700 hover:bg-lime-50 dark:hover:bg-lime-950/50"
+                              }`}
+                            >
+                              {n}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* SEGURANCA DO TRABALHO INPUT */}
+                    <div className="p-3 rounded-xl bg-red-50/60 dark:bg-red-950/30 border border-red-100 dark:border-red-900/50 space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-bold text-red-950 dark:text-red-200 flex items-center gap-1.5">
+                          <HardHat className="w-3.5 h-3.5 text-red-600 dark:text-red-400" /> Segurança do Trabalho
+                        </span>
+                        <span className="text-xs font-black text-red-600 dark:text-red-400">
+                          {labQuotasInput.SegurancaTrabalho} {labQuotasInput.SegurancaTrabalho === 1 ? "aula" : "aulas"}/sem
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setLabQuotasInput(prev => ({ ...prev, SegurancaTrabalho: Math.max(1, prev.SegurancaTrabalho - 1) }))}
+                            className="w-7 h-7 rounded-lg bg-white dark:bg-gray-800 border border-red-200 dark:border-red-800 text-red-700 dark:text-red-300 font-bold text-sm flex items-center justify-center hover:bg-red-100 dark:hover:bg-red-900/50 transition-colors"
+                          >
+                            -
+                          </button>
+                          <span className="w-7 text-center font-bold text-sm text-gray-900 dark:text-white">
+                            {labQuotasInput.SegurancaTrabalho}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setLabQuotasInput(prev => ({ ...prev, SegurancaTrabalho: Math.min(20, prev.SegurancaTrabalho + 1) }))}
+                            className="w-7 h-7 rounded-lg bg-white dark:bg-gray-800 border border-red-200 dark:border-red-800 text-red-700 dark:text-red-300 font-bold text-sm flex items-center justify-center hover:bg-red-100 dark:hover:bg-red-900/50 transition-colors"
+                          >
+                            +
+                          </button>
+                        </div>
+                        <div className="flex items-center gap-1">
+                          {[1, 2, 3, 4].map(n => (
+                            <button
+                              key={n}
+                              type="button"
+                              onClick={() => setLabQuotasInput(prev => ({ ...prev, SegurancaTrabalho: n }))}
+                              className={`px-1.5 py-0.5 text-[10px] font-bold rounded ${
+                                labQuotasInput.SegurancaTrabalho === n
+                                  ? "bg-red-600 text-white"
+                                  : "bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 border border-gray-200 dark:border-gray-700 hover:bg-red-50 dark:hover:bg-red-950/50"
+                              }`}
+                            >
+                              {n}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
                   </div>
                 ) : (
                   /* 2. SE COTA GLOBAL UNIFICADA ESTIVER ATIVA */
@@ -1199,6 +1353,58 @@ export default function AdminPage() {
                             </button>
                           </div>
                         </div>
+
+                        {/* NUTRICAO */}
+                        <div className="p-3 rounded-xl bg-lime-50/60 dark:bg-lime-950/30 border border-lime-100 dark:border-lime-900/50 flex items-center justify-between">
+                          <span className="text-xs font-bold text-lime-950 dark:text-lime-200 flex items-center gap-1.5">
+                            <Salad className="w-3.5 h-3.5 text-lime-600 dark:text-lime-400" /> Nutrição
+                          </span>
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setCustomLabQuotasInput(prev => ({ ...prev, Nutricao: Math.max(1, prev.Nutricao - 1) }))}
+                              className="w-7 h-7 rounded-lg bg-white dark:bg-gray-800 border border-lime-200 dark:border-lime-800 text-lime-700 dark:text-lime-300 font-bold text-sm flex items-center justify-center hover:bg-lime-100 dark:hover:bg-lime-900/50 transition-colors"
+                            >
+                              -
+                            </button>
+                            <span className="w-6 text-center font-black text-sm text-gray-900 dark:text-white">
+                              {customLabQuotasInput.Nutricao}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setCustomLabQuotasInput(prev => ({ ...prev, Nutricao: Math.min(20, prev.Nutricao + 1) }))}
+                              className="w-7 h-7 rounded-lg bg-white dark:bg-gray-800 border border-lime-200 dark:border-lime-800 text-lime-700 dark:text-lime-300 font-bold text-sm flex items-center justify-center hover:bg-lime-100 dark:hover:bg-lime-900/50 transition-colors"
+                            >
+                              +
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* SEGURANCA DO TRABALHO */}
+                        <div className="p-3 rounded-xl bg-red-50/60 dark:bg-red-950/30 border border-red-100 dark:border-red-900/50 flex items-center justify-between">
+                          <span className="text-xs font-bold text-red-950 dark:text-red-200 flex items-center gap-1.5">
+                            <HardHat className="w-3.5 h-3.5 text-red-600 dark:text-red-400" /> Segurança
+                          </span>
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setCustomLabQuotasInput(prev => ({ ...prev, SegurancaTrabalho: Math.max(1, prev.SegurancaTrabalho - 1) }))}
+                              className="w-7 h-7 rounded-lg bg-white dark:bg-gray-800 border border-red-200 dark:border-red-800 text-red-700 dark:text-red-300 font-bold text-sm flex items-center justify-center hover:bg-red-100 dark:hover:bg-red-900/50 transition-colors"
+                            >
+                              -
+                            </button>
+                            <span className="w-6 text-center font-black text-sm text-gray-900 dark:text-white">
+                              {customLabQuotasInput.SegurancaTrabalho}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setCustomLabQuotasInput(prev => ({ ...prev, SegurancaTrabalho: Math.min(20, prev.SegurancaTrabalho + 1) }))}
+                              className="w-7 h-7 rounded-lg bg-white dark:bg-gray-800 border border-red-200 dark:border-red-800 text-red-700 dark:text-red-300 font-bold text-sm flex items-center justify-center hover:bg-red-100 dark:hover:bg-red-900/50 transition-colors"
+                            >
+                              +
+                            </button>
+                          </div>
+                        </div>
                       </div>
                     ) : (
                       /* GLOBAL INPUT FOR SPECIFIC PROFESSOR */
@@ -1317,6 +1523,12 @@ export default function AdminPage() {
                                 </span>
                                 <span className="px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 font-bold">
                                   Biologia: {cq.quotaPerLab.Biologia ?? 2}
+                                </span>
+                                <span className="px-2 py-0.5 rounded bg-lime-50 dark:bg-lime-950 text-lime-700 dark:text-lime-300 font-bold">
+                                  Nutrição: {cq.quotaPerLab.Nutricao ?? 2}
+                                </span>
+                                <span className="px-2 py-0.5 rounded bg-red-50 dark:bg-red-950 text-red-700 dark:text-red-300 font-bold">
+                                  Segurança: {cq.quotaPerLab.SegurancaTrabalho ?? 2}
                                 </span>
                               </span>
                             ) : (
