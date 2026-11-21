@@ -5,7 +5,7 @@ export const dynamic = "force-dynamic";
 import { useAuth } from "@/contexts/AuthContext";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useMemo } from "react";
-import { db } from "@/lib/firebase";
+import { auth, db } from "@/lib/firebase";
 import { collection, query, where, onSnapshot, setDoc, doc, deleteDoc, writeBatch, serverTimestamp, addDoc } from "firebase/firestore";
 import { 
   Users, 
@@ -30,9 +30,11 @@ import {
   KeyRound,
   Salad,
   HardHat,
+  RefreshCw,
 } from "lucide-react";
 import { Header } from "@/components/Header";
 import { RoleBadge } from "@/components/RoleBadge";
+import { generateUsernameFromName, normalizeForComparison } from "@/lib/username-utils";
 
 interface AllowedUser {
   id: string; // The username (matricula)
@@ -43,6 +45,7 @@ interface AllowedUser {
 interface UserDoc {
   id: string; // The Firebase UID
   name: string;
+  username?: string;
   role: string;
 }
 
@@ -183,6 +186,15 @@ export default function AdminPage() {
   const [error, setError] = useState("");
   const [msg, setMsg] = useState("");
 
+  // SIGEduc auto-sync state
+  const [isSyncingSigeduc, setIsSyncingSigeduc] = useState(false);
+  const [sigeducLastSyncAt, setSigeducLastSyncAt] = useState<string | null>(null);
+  const [sigeducSyncMsg, setSigeducSyncMsg] = useState("");
+  const [sigeducSyncError, setSigeducSyncError] = useState("");
+  const [sigeducCreatedPreview, setSigeducCreatedPreview] = useState<
+    { username: string; name: string; role: string }[]
+  >([]);
+
   useEffect(() => {
     if (!loading) {
       if (!user) router.push("/");
@@ -250,7 +262,12 @@ export default function AdminPage() {
       const data: UserDoc[] = [];
       snapshot.forEach(doc => {
         const val = doc.data();
-        data.push({ id: doc.id, name: val.name || "", role: val.role || "professor" });
+        data.push({
+          id: doc.id,
+          name: val.name || "",
+          username: typeof val.username === "string" ? val.username : undefined,
+          role: val.role || "professor",
+        });
       });
       setRegisteredUsers(data);
     }, () => {
@@ -260,12 +277,32 @@ export default function AdminPage() {
         snap.forEach(d => {
           const val = d.data();
           if (val.role !== "admin") {
-            data.push({ id: d.id, name: val.name || "", role: val.role || "professor" });
+            data.push({
+              id: d.id,
+              name: val.name || "",
+              username: typeof val.username === "string" ? val.username : undefined,
+              role: val.role || "professor",
+            });
           }
         });
         setRegisteredUsers(data);
       });
       return unsubAll;
+    });
+
+    // Listen to SIGEduc sync metadata
+    const unsubSigeducSync = onSnapshot(doc(db, "settings", "sigeduc_sync"), (docSnap) => {
+      if (docSnap.exists()) {
+        const val = docSnap.data();
+        if (val.lastSyncAt && typeof val.lastSyncAt.toDate === "function") {
+          setSigeducLastSyncAt(
+            new Intl.DateTimeFormat("pt-BR", {
+              dateStyle: "short",
+              timeStyle: "short",
+            }).format(val.lastSyncAt.toDate())
+          );
+        }
+      }
     });
 
     // Listen to custom_quotas collection
@@ -289,6 +326,7 @@ export default function AdminPage() {
       unsubSettings();
       unsubAllowed();
       unsubRegistered();
+      unsubSigeducSync();
       unsubCustomQuotas();
     };
   }, [user]);
@@ -481,43 +519,18 @@ export default function AdminPage() {
     }
   };
 
-  // Helper to generate clean unique username
-  const generateUsernameFromName = (fullName: string, existingUsernames: Set<string>): string => {
-    const cleanStr = fullName
-      .normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "")
-      .toLowerCase()
-      .trim();
-
-    const parts = cleanStr.split(/\s+/).filter(p => p.length > 2 || !['de', 'da', 'do', 'dos', 'das', 'e'].includes(p));
-    
-    let base = "usuario";
-    if (parts.length === 1) {
-      base = parts[0].replace(/[^a-z0-9]/g, "");
-    } else if (parts.length >= 2) {
-      const first = parts[0].replace(/[^a-z0-9]/g, "");
-      const last = parts[parts.length - 1].replace(/[^a-z0-9]/g, "");
-      base = `${first}.${last}`;
-    }
-
-    if (!base) base = "usuario";
-
-    let candidate = base;
-    let counter = 2;
-    while (existingUsernames.has(candidate)) {
-      candidate = `${base}${counter}`;
-      counter++;
-    }
-
-    existingUsernames.add(candidate);
-    return candidate;
-  };
-
   // Helper to extract teacher names from text/PDF report
   const parsedBulkUsers = useMemo<ParsedBulkUser[]>(() => {
     if (!bulkText.trim()) return [];
 
     const existingSet = new Set<string>(allowedUsers.map(u => u.id.toLowerCase()));
+    registeredUsers.forEach(u => {
+      if (u.username) existingSet.add(u.username.toLowerCase());
+    });
+    const existingNames = new Set<string>([
+      ...allowedUsers.map(u => normalizeForComparison(u.name)),
+      ...registeredUsers.map(u => normalizeForComparison(u.name)),
+    ]);
     const lines = bulkText.split("\n");
     const results: ParsedBulkUser[] = [];
     const seenNames = new Set<string>();
@@ -563,8 +576,9 @@ export default function AdminPage() {
         })
         .join(" ");
 
-      if (seenNames.has(formattedName.toLowerCase())) continue;
-      seenNames.add(formattedName.toLowerCase());
+      const normFormatted = normalizeForComparison(formattedName);
+      if (seenNames.has(normFormatted) || existingNames.has(normFormatted)) continue;
+      seenNames.add(normFormatted);
 
       const generatedUsername = generateUsernameFromName(formattedName, existingSet);
       results.push({
@@ -574,7 +588,50 @@ export default function AdminPage() {
     }
 
     return results;
-  }, [bulkText, allowedUsers]);
+  }, [bulkText, allowedUsers, registeredUsers]);
+
+  const handleManualSigeducSync = async () => {
+    setIsSyncingSigeduc(true);
+    setSigeducSyncMsg("");
+    setSigeducSyncError("");
+    setSigeducCreatedPreview([]);
+
+    try {
+      const currentUser = auth.currentUser;
+      if (!currentUser) {
+        throw new Error("Sessão expirada. Entre novamente.");
+      }
+      const token = await currentUser.getIdToken();
+      const response = await fetch("/api/admin/sync-sigeduc", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data?.error || "Não foi possível sincronizar com o SIGEduc.");
+      }
+
+      const createdCount = Array.isArray(data.createdUsers) ? data.createdUsers.length : 0;
+      setSigeducCreatedPreview(Array.isArray(data.createdUsers) ? data.createdUsers : []);
+      if (createdCount > 0) {
+        setSigeducSyncMsg(
+          `Sincronização concluída! ${createdCount} ${createdCount === 1 ? "novo usuário pré-cadastrado" : "novos usuários pré-cadastrados"} com senha padrão "123456" (${data.totalFromSigeduc} servidores verificados no SIGEduc).`
+        );
+      } else {
+        setSigeducSyncMsg(
+          `Tudo atualizado! Nenhum servidor novo pendente (${data.totalFromSigeduc} servidores verificados no SIGEduc).`
+        );
+      }
+    } catch (err: unknown) {
+      setSigeducSyncError(
+        err instanceof Error ? err.message : "Erro ao sincronizar com o SIGEduc."
+      );
+    } finally {
+      setIsSyncingSigeduc(false);
+    }
+  };
 
   const handleAddUser = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -1564,6 +1621,70 @@ export default function AdminPage() {
               </div>
             )}
           </div>
+        </section>
+
+        {/* SIGEDUC REAL-TIME SYNC CARD */}
+        <section className="bg-white dark:bg-gray-900 rounded-3xl shadow-sm border border-gray-200/80 dark:border-gray-800 overflow-hidden transition-colors">
+          <div className="bg-gradient-to-r from-sky-500/10 via-sky-500/5 to-transparent dark:from-sky-950/40 dark:via-sky-950/20 dark:to-transparent p-6 sm:p-7 flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div className="space-y-1.5 max-w-2xl">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-sky-100 dark:bg-sky-950/90 text-sky-900 dark:text-sky-300 border border-sky-200 dark:border-sky-800">
+                  <RefreshCw className="w-3.5 h-3.5 text-sky-700 dark:text-sky-400" />
+                  Integração SIGEduc BA
+                </span>
+                {sigeducLastSyncAt && (
+                  <span className="text-xs font-medium text-gray-600 dark:text-gray-300">
+                    Última verificação: <strong className="text-gray-900 dark:text-white">{sigeducLastSyncAt}</strong>
+                  </span>
+                )}
+              </div>
+              <h2 className="text-base sm:text-lg font-bold text-gray-900 dark:text-white">
+                Sincronização Automática — CETEP Alberto Torres (NTE 21)
+              </h2>
+              <p className="text-xs sm:text-sm text-gray-600 dark:text-gray-300 leading-relaxed">
+                O sistema consulta automaticamente o relatório público do SIGEduc a cada 6 horas, identifica novos professores (perfil <strong className="text-gray-800 dark:text-gray-100">Professor</strong>) e Direção/Coordenação Pedagógica (perfil <strong className="text-gray-800 dark:text-gray-100">Coordenação</strong>) e gera logins <code className="font-mono text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">nome.sobrenome</code> com senha inicial <code className="font-mono text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">123456</code>. Contas antigas nunca são removidas automaticamente.
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleManualSigeducSync}
+              disabled={isSyncingSigeduc}
+              className="shrink-0 inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl text-xs sm:text-sm font-bold bg-sky-600 hover:bg-sky-700 active:scale-[0.98] disabled:opacity-60 text-white shadow-md shadow-sky-600/20 transition-all cursor-pointer"
+            >
+              <RefreshCw className={`w-4 h-4 ${isSyncingSigeduc ? "animate-spin" : ""}`} />
+              <span>{isSyncingSigeduc ? "Consultando SIGEduc..." : "Sincronizar com SIGEduc agora"}</span>
+            </button>
+          </div>
+
+          {(sigeducSyncError || sigeducSyncMsg || sigeducCreatedPreview.length > 0) && (
+            <div className="px-6 pb-5 pt-3 border-t border-gray-100 dark:border-gray-800 space-y-3">
+              {sigeducSyncError && (
+                <p className="text-xs text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/40 p-3 border border-red-100 dark:border-red-900/60 rounded-xl font-medium">
+                  {sigeducSyncError}
+                </p>
+              )}
+              {sigeducSyncMsg && (
+                <p className="text-xs text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/50 p-3 border border-emerald-200 dark:border-emerald-800 rounded-xl font-medium flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                  <span>{sigeducSyncMsg}</span>
+                </p>
+              )}
+              {sigeducCreatedPreview.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {sigeducCreatedPreview.map((item) => (
+                    <span
+                      key={item.username}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-xs"
+                    >
+                      <span className="font-bold text-gray-800 dark:text-gray-200">{item.name}</span>
+                      <span className="font-mono text-sky-700 dark:text-sky-300 font-bold">({item.username})</span>
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </section>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">

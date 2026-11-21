@@ -12,6 +12,7 @@ import {
   Lock,
   CheckCircle2,
   KeyRound,
+  RefreshCw,
   LucideIcon,
 } from "lucide-react";
 
@@ -135,6 +136,22 @@ const ACTION_CONFIGS: Record<string, AuditActionMeta> = {
     iconBgClass:
       "bg-rose-50 dark:bg-rose-950/80 border-rose-100 dark:border-rose-800 text-rose-600 dark:text-rose-400",
     icon: KeyRound,
+  },
+  sigeduc_auto_sync: {
+    label: "Sincronização SIGEduc",
+    badgeClass:
+      "bg-sky-100 dark:bg-sky-950/80 text-sky-800 dark:text-sky-300 border-sky-200 dark:border-sky-800",
+    iconBgClass:
+      "bg-sky-50 dark:bg-sky-950/80 border-sky-100 dark:border-sky-800 text-sky-600 dark:text-sky-400",
+    icon: RefreshCw,
+  },
+  sigeduc_manual_sync: {
+    label: "Sincronização Manual",
+    badgeClass:
+      "bg-sky-100 dark:bg-sky-950/80 text-sky-800 dark:text-sky-300 border-sky-200 dark:border-sky-800",
+    iconBgClass:
+      "bg-sky-50 dark:bg-sky-950/80 border-sky-100 dark:border-sky-800 text-sky-600 dark:text-sky-400",
+    icon: RefreshCw,
   },
   secretaria: {
     label: "Secretaria",
