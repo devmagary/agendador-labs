@@ -38,7 +38,13 @@ for (const theme of ["light", "dark"] as const) {
         const critical = results.violations.filter((v) => v.impact === "critical");
         const serious = results.violations.filter((v) => v.impact === "serious");
 
-        const strictZeroSeriousRoutes = new Set(["/", "/privacidade", "/termos"]);
+        const strictZeroSeriousRoutes = new Set([
+          "/",
+          "/calendario",
+          "/dashboard",
+          "/privacidade",
+          "/termos",
+        ]);
         if (strictZeroSeriousRoutes.has(route.path)) {
           expect(
             serious,

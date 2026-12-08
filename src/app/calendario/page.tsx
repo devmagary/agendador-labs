@@ -2,58 +2,35 @@
 
 export const dynamic = "force-dynamic";
 
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useState } from "react";
 import { collection, query, where, onSnapshot, doc } from "firebase/firestore";
-import {
-  format,
-  startOfToday,
-  startOfMonth,
-  endOfMonth,
-  startOfWeek,
-  endOfWeek,
-  eachDayOfInterval,
-  isSameMonth,
-  isSameDay,
-  addMonths,
-  subMonths,
-  isToday,
-  isWeekend,
-} from "date-fns";
+import { signOut } from "firebase/auth";
+import { format, startOfToday, startOfMonth, endOfMonth, startOfWeek, endOfWeek } from "date-fns";
 import { ptBR } from "date-fns/locale";
-import {
-  Clock,
-  ShieldAlert,
-  ChevronLeft,
-  ChevronRight,
-  CalendarDays,
-} from "lucide-react";
-import { db } from "@/lib/firebase";
-import { Header } from "@/components/Header";
+import { Check, Clock, Info, ShieldAlert, Tv } from "lucide-react";
+import { auth, db } from "@/lib/firebase";
+import { useAuth } from "@/contexts/AuthContext";
+import { AppShell } from "@/components/AppShell";
 import { LabSelector } from "@/components/LabSelector";
+import { MonthCalendarCard } from "@/components/MonthCalendarCard";
+import { CalendarViewSwitcher, SixLabOverview } from "@/components/SixLabOverview";
 import { getLabConfig, getLabDotClass, type Laboratory } from "@/constants/laboratories";
-
-type Shift = "Matutino" | "Vespertino" | "Noturno";
-
-interface Schedule {
-  id?: string;
-  professorId: string;
-  professorName: string;
-  laboratory: Laboratory;
-  date: string;
-  shift: Shift;
-  classHours: number[];
-  hasTv?: boolean;
-}
-
-const SHIFTS: Shift[] = ["Matutino", "Vespertino", "Noturno"];
-const CLASSES = [1, 2, 3, 4, 5];
+import {
+  CLASSES,
+  SHIFTS,
+  type CalendarViewMode,
+  type ScheduleRecord,
+  type Shift,
+} from "@/lib/schedule-overview";
 
 export default function PublicCalendarPage() {
+  const { user } = useAuth();
   const [selectedDate, setSelectedDate] = useState<Date>(startOfToday());
   const [currentMonth, setCurrentMonth] = useState<Date>(startOfToday());
   const [selectedLab, setSelectedLab] = useState<Laboratory>("LabTec");
-  const [schedules, setSchedules] = useState<Schedule[]>([]);
-  const [monthSchedules, setMonthSchedules] = useState<Schedule[]>([]);
+  const [viewMode, setViewMode] = useState<CalendarViewMode>("single-lab");
+  const [schedules, setSchedules] = useState<ScheduleRecord[]>([]);
+  const [monthSchedules, setMonthSchedules] = useState<ScheduleRecord[]>([]);
   const [hideWeekends, setHideWeekends] = useState<boolean>(false);
 
   // Listen to global settings in real time
@@ -85,9 +62,9 @@ export default function PublicCalendarPage() {
     const unsubscribe = onSnapshot(
       q,
       (snapshot) => {
-        const data: Schedule[] = [];
+        const data: ScheduleRecord[] = [];
         snapshot.forEach((docSnapshot) => {
-          data.push({ id: docSnapshot.id, ...docSnapshot.data() } as Schedule);
+          data.push({ id: docSnapshot.id, ...docSnapshot.data() } as ScheduleRecord);
         });
         setMonthSchedules(data);
       },
@@ -113,9 +90,9 @@ export default function PublicCalendarPage() {
     const unsubscribe = onSnapshot(
       q,
       (snapshot) => {
-        const data: Schedule[] = [];
+        const data: ScheduleRecord[] = [];
         snapshot.forEach((docSnapshot) => {
-          data.push({ id: docSnapshot.id, ...docSnapshot.data() } as Schedule);
+          data.push({ id: docSnapshot.id, ...docSnapshot.data() } as ScheduleRecord);
         });
         setSchedules(data);
       },
@@ -127,243 +104,185 @@ export default function PublicCalendarPage() {
     return () => unsubscribe();
   }, [selectedDate, selectedLab]);
 
-  // Calculate calendar days grid for the month
-  const calendarDays = useMemo(() => {
-    const monthStart = startOfMonth(currentMonth);
-    const monthEnd = endOfMonth(currentMonth);
-    const startDate = startOfWeek(monthStart, { weekStartsOn: 1 });
-    const endDate = endOfWeek(monthEnd, { weekStartsOn: 1 });
-    return eachDayOfInterval({ start: startDate, end: endDate });
-  }, [currentMonth]);
-
   const getSlotOccupier = (shift: Shift, classHour: number) => {
     return schedules.find((s) => s.shift === shift && s.classHours.includes(classHour));
   };
 
-  return (
-    <div className="min-h-screen bg-gray-50 dark:bg-gray-950 pb-20 transition-colors">
-      {/* HEADER */}
-      <Header currentRoute="/calendario" />
+  const handleLogout = async () => {
+    await signOut(auth);
+  };
 
-      <main className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pt-4 sm:pt-8 space-y-6 sm:space-y-8">
-        <div className="bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-100 dark:border-indigo-800/60 text-indigo-800 dark:text-indigo-300 p-3.5 sm:p-4 rounded-2xl text-center font-medium text-xs sm:text-sm shadow-2xs">
-          Este painel é de visualização pública em tempo real. Os agendamentos são realizados pelo portal dos professores.
+  const selectedLabConfig = getLabConfig(selectedLab);
+
+  return (
+    <AppShell
+      currentRoute="/calendario"
+      title="Calendário Público"
+      subtitle="Visualização em tempo real dos 6 laboratórios"
+      user={user}
+      onLogout={user ? handleLogout : undefined}
+    >
+      <div className="space-y-5">
+        {/* Top bar: info note + 1-tap view switcher */}
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-bg-surface border border-border-default rounded-2xl p-4">
+          <div className="flex items-start sm:items-center gap-2.5 text-xs sm:text-sm text-text-secondary">
+            <Info className="w-4 h-4 text-text-primary shrink-0 mt-0.5 sm:mt-0" />
+            <span>
+              Consulta pública em tempo real. Para reservar horários, acesse o portal com sua conta institucional.
+            </span>
+          </div>
+
+          <CalendarViewSwitcher
+            value={viewMode}
+            onChange={(mode) => setViewMode(mode)}
+            className="self-start lg:self-auto"
+          />
         </div>
 
-        {/* LABORATORY SELECTOR (LabTec, Manutec, Robótica, Biologia, Nutrição, Segurança) */}
-        <LabSelector
-          selectedLab={selectedLab}
-          onSelectLab={(lab) => setSelectedLab(lab)}
-        />
+        {/* Lab selector shown when focused on 1 laboratory */}
+        {viewMode === "single-lab" && (
+          <LabSelector
+            selectedLab={selectedLab}
+            onSelectLab={(lab) => setSelectedLab(lab)}
+            variant="tabs"
+          />
+        )}
 
-        {/* MONTHLY CALENDAR VIEW */}
-        <section className="bg-white dark:bg-gray-900 rounded-3xl shadow-sm border border-gray-200 dark:border-gray-800 overflow-hidden transition-colors">
-          <div className="p-4 sm:p-6 border-b border-gray-100 dark:border-gray-800 bg-gray-50/70 dark:bg-gray-800/60 flex flex-wrap items-center justify-between gap-4">
-            <div className="flex items-center gap-3">
-              <div className="bg-indigo-100 dark:bg-indigo-950/80 text-indigo-700 dark:text-indigo-300 p-2 rounded-xl">
-                <CalendarDays className="w-5 h-5" />
-              </div>
-              <div>
-                <h2 className="text-lg font-bold text-gray-900 dark:text-white capitalize leading-tight">
-                  {format(currentMonth, "MMMM 'de' yyyy", { locale: ptBR })}
-                </h2>
-                <p className="text-xs text-gray-600 dark:text-gray-300 font-medium">
-                  Dia selecionado:{" "}
-                  <span className="text-indigo-600 dark:text-indigo-300 font-bold">
-                    {format(selectedDate, "dd 'de' MMMM", { locale: ptBR })}
-                  </span>
-                </p>
-              </div>
-            </div>
+        {/* Cal.com-style side-by-side workspace */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          <div className="lg:col-span-5 min-w-0">
+            <MonthCalendarCard
+              currentMonth={currentMonth}
+              selectedDate={selectedDate}
+              selectedLab={selectedLab}
+              monthSchedules={monthSchedules}
+              hideWeekends={hideWeekends}
+              disableWeekends
+              viewMode={viewMode}
+              onSelectDate={(day) => setSelectedDate(day)}
+              onChangeMonth={(month) => setCurrentMonth(month)}
+            />
+          </div>
 
-            <div className="flex items-center gap-2">
-              <button
-                onClick={() => {
-                  setSelectedDate(startOfToday());
-                  setCurrentMonth(startOfToday());
-                }}
-                className="px-3 py-1.5 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700 text-xs font-bold text-gray-700 dark:text-gray-200 rounded-lg shadow-sm transition-all active:scale-95"
+          <div className="lg:col-span-7">
+            {viewMode === "single-lab" ? (
+              <section
+                aria-label="Horários do laboratório selecionado"
+                className="bg-bg-surface border border-border-default rounded-2xl overflow-hidden transition-colors"
               >
-                Hoje
-              </button>
-              <div className="flex gap-1 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 p-1 rounded-xl shadow-sm">
-                <button
-                  onClick={() => setCurrentMonth(subMonths(currentMonth, 1))}
-                  className="p-1.5 hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-600 dark:text-gray-300 rounded-lg transition-colors active:scale-95"
-                  title="Mês Anterior"
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                </button>
-                <button
-                  onClick={() => setCurrentMonth(addMonths(currentMonth, 1))}
-                  className="p-1.5 hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-600 dark:text-gray-300 rounded-lg transition-colors active:scale-95"
-                  title="Próximo Mês"
-                >
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {/* CALENDAR GRID */}
-          <div className="p-4 sm:p-6">
-            {/* WEEKDAY HEADERS */}
-            <div className={`grid ${hideWeekends ? "grid-cols-5" : "grid-cols-7"} gap-2 mb-2 text-center text-xs font-bold text-gray-400 dark:text-gray-400 uppercase tracking-wider`}>
-              <span>Seg</span>
-              <span>Ter</span>
-              <span>Qua</span>
-              <span>Qui</span>
-              <span>Sex</span>
-              {!hideWeekends && <span className="text-gray-300 dark:text-gray-500">Sáb</span>}
-              {!hideWeekends && <span className="text-gray-300 dark:text-gray-500">Dom</span>}
-            </div>
-
-            {/* DAYS GRID */}
-            <div className={`grid ${hideWeekends ? "grid-cols-5" : "grid-cols-7"} gap-2`}>
-              {calendarDays.filter(day => !hideWeekends || !isWeekend(day)).map((day) => {
-                const isSelected = isSameDay(day, selectedDate);
-                const isCurrentMonth = isSameMonth(day, currentMonth);
-                const isCurrentDay = isToday(day);
-                const isWeekendDay = isWeekend(day);
-                const dayStr = format(day, "yyyy-MM-dd");
-
-                const dayLabSchedules = monthSchedules.filter(
-                  (s) => s.date === dayStr && s.laboratory === selectedLab
-                );
-                const hasSchedules = dayLabSchedules.length > 0;
-
-                return (
-                  <button
-                    key={day.toISOString()}
-                    disabled={isWeekendDay}
-                    onClick={() => setSelectedDate(day)}
-                    className={`
-                      relative group flex flex-col items-center justify-between p-2 h-20 sm:h-24 rounded-2xl border transition-all duration-200 outline-none
-                      ${!isCurrentMonth ? "opacity-30 bg-gray-50/50 dark:bg-gray-950/40 border-gray-100 dark:border-gray-800" : ""}
-                      ${isWeekendDay ? "opacity-40 cursor-not-allowed bg-gray-50/60 dark:bg-gray-950/60 border-gray-100 dark:border-gray-800 text-gray-400 dark:text-gray-500" : "cursor-pointer"}
-                      ${
-                        isSelected
-                          ? "border-indigo-600 dark:border-indigo-500 bg-indigo-50 dark:bg-indigo-950/80 shadow-md ring-2 ring-indigo-500/30 scale-[1.02] z-10"
-                          : !isWeekendDay && "border-gray-200/80 dark:border-gray-700 hover:border-indigo-300 dark:hover:border-indigo-500 bg-white dark:bg-gray-800 hover:bg-gray-50/80 dark:hover:bg-gray-700 shadow-sm"
-                      }
-                    `}
-                  >
-                    <div className="w-full flex items-center justify-between">
-                      <span
-                        className={`text-xs font-extrabold rounded-full w-6 h-6 flex items-center justify-center ${
-                          isCurrentDay
-                            ? "bg-indigo-600 text-white"
-                            : isSelected
-                            ? "text-indigo-700 dark:text-indigo-200 font-black"
-                            : isCurrentMonth
-                            ? "text-gray-800 dark:text-gray-100"
-                            : "text-gray-400 dark:text-gray-500"
-                        }`}
-                      >
-                        {format(day, "d")}
-                      </span>
-
-                      {isCurrentDay && !isSelected && (
-                        <span className="hidden sm:inline-block text-[9px] font-bold text-indigo-600 dark:text-indigo-300 uppercase bg-indigo-50 dark:bg-indigo-950/80 px-1.5 py-0.5 rounded border border-indigo-100 dark:border-indigo-800/60">
-                          Hoje
-                        </span>
-                      )}
+                <div className="px-4 sm:px-6 py-4 border-b border-border-default bg-bg-secondary/60 flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5">
+                    <span
+                      className={`w-2.5 h-2.5 rounded-full shrink-0 ${getLabDotClass(
+                        selectedLab
+                      )}`}
+                    />
+                    <div>
+                      <h2 className="text-base font-semibold text-text-primary">
+                        {selectedLabConfig.shortName}
+                      </h2>
+                      <p className="text-xs text-text-secondary capitalize">
+                        {format(selectedDate, "EEEE, dd 'de' MMMM", { locale: ptBR })}
+                      </p>
                     </div>
+                  </div>
 
-                    {/* STATUS INDICATOR */}
-                    <div className="w-full flex items-center justify-center gap-1">
-                      {hasSchedules ? (
-                        <div className="flex items-center gap-1">
-                          <span
-                            className={`w-2 h-2 rounded-full ${getLabDotClass(selectedLab)}`}
-                          />
-                          <span className="text-[10px] font-bold text-gray-600 dark:text-gray-300 hidden sm:inline">
-                            {dayLabSchedules.length} {dayLabSchedules.length === 1 ? "reserva" : "reservas"}
-                          </span>
-                        </div>
-                      ) : (
-                        !isWeekendDay && (
-                          <span className="text-[9px] font-semibold text-gray-400 dark:text-gray-500 hidden sm:inline">
-                            Livre
-                          </span>
-                        )
-                      )}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </section>
-
-        {/* TIME SLOTS GRID FOR THE SELECTED DAY */}
-        <section className="bg-white dark:bg-gray-900 rounded-3xl shadow-sm border border-gray-200 dark:border-gray-800 overflow-hidden transition-colors">
-          <div className="px-6 py-5 border-b border-gray-100 dark:border-gray-800 flex flex-wrap justify-between items-center gap-4 bg-gray-50/70 dark:bg-gray-800/60">
-            <div>
-              <h2 className="text-lg font-bold text-gray-900 dark:text-white uppercase">
-                {getLabConfig(selectedLab).shortName}{" "}
-                <span className="text-gray-500 dark:text-gray-300 font-medium ml-2">
-                  — {format(selectedDate, "EEEE, dd 'de' MMMM", { locale: ptBR })}
-                </span>
-              </h2>
-            </div>
-          </div>
-
-          <div className="p-4 md:p-6 space-y-8">
-            {SHIFTS.map((shift) => (
-              <div key={shift} className="space-y-3">
-                <h3 className="flex items-center gap-2 text-sm font-bold text-gray-700 dark:text-gray-200 uppercase tracking-widest border-b border-gray-100 dark:border-gray-800 pb-2">
-                  <Clock className="w-4 h-4 text-indigo-500 dark:text-indigo-400" /> {shift}
-                </h3>
-
-                <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-                  {CLASSES.map((classHour) => {
-                    const occupier = getSlotOccupier(shift, classHour);
-                    const isOccupied = !!occupier;
-
-                    return (
-                      <div
-                        key={`${shift}-${classHour}`}
-                        className={`
-                          relative flex flex-col items-center justify-center p-4 rounded-2xl border-2 transition-all duration-300 min-h-[110px]
-                          ${isOccupied ? "bg-red-50/80 dark:bg-red-950/40 border-red-200 dark:border-red-900/60" : "bg-white dark:bg-gray-800 border-dashed border-gray-200 dark:border-gray-700 shadow-sm"}
-                        `}
-                      >
-                        <span
-                          className={`text-xs font-bold uppercase tracking-wider mb-1 ${
-                            isOccupied ? "text-gray-600 dark:text-gray-300" : "text-gray-500 dark:text-gray-400"
-                          }`}
-                        >
-                          Aula {classHour}
-                        </span>
-
-                        {isOccupied ? (
-                          <div className="flex flex-col items-center mt-1 w-full">
-                            <ShieldAlert className="w-5 h-5 mb-1 text-red-400" />
-                            <span className="text-xs font-bold leading-tight text-center px-1 line-clamp-1 truncate text-red-700 dark:text-red-300 max-w-[110px]">
-                              {occupier.professorName}
-                            </span>
-                            {occupier.hasTv && (
-                              <span className="inline-flex items-center gap-1 text-[9px] bg-blue-100 dark:bg-blue-950/80 text-blue-700 dark:text-blue-300 font-extrabold px-1.5 py-0.5 rounded-md mt-0.5 border border-blue-200 dark:border-blue-800">
-                                📺 TV
-                              </span>
-                            )}
-                          </div>
-                        ) : (
-                          <span className="text-[10px] uppercase font-bold text-gray-400 dark:text-gray-500 mt-2">
-                            Livre
-                          </span>
-                        )}
-                      </div>
-                    );
-                  })}
+                  <div className="flex items-center gap-3 text-xs font-medium text-text-secondary">
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="w-2.5 h-2.5 rounded-full border border-border-strong bg-bg-surface" />
+                      Livre
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 text-red-700 dark:text-red-300">
+                      <span className="w-2.5 h-2.5 rounded-full bg-red-600" />
+                      Ocupado
+                    </span>
+                  </div>
                 </div>
-              </div>
-            ))}
-          </div>
-        </section>
-      </main>
 
-    </div>
+                <div className="p-4 sm:p-5 space-y-6">
+                  {SHIFTS.map((shift) => (
+                    <div key={shift} className="space-y-2.5">
+                      <h3 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-text-secondary border-b border-border-default pb-2">
+                        <Clock className="w-4 h-4 text-text-primary" />
+                        <span>{shift}</span>
+                      </h3>
+
+                      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+                        {CLASSES.map((classHour) => {
+                          const occupier = getSlotOccupier(shift, classHour);
+                          const isOccupied = Boolean(occupier);
+
+                          return (
+                            <div
+                              key={`${shift}-${classHour}`}
+                              className={`flex flex-col items-center justify-center p-3 rounded-xl border min-h-[96px] text-center transition-colors ${
+                                isOccupied
+                                  ? "bg-red-50 dark:bg-red-950/60 border-red-200 dark:border-red-800 text-red-900 dark:text-red-200"
+                                  : "bg-bg-secondary/40 border-border-default text-text-primary"
+                              }`}
+                            >
+                              <span
+                                className={`text-xs font-semibold uppercase tracking-wider mb-1 ${
+                                  isOccupied
+                                    ? "text-red-800 dark:text-red-200"
+                                    : "text-text-secondary"
+                                }`}
+                              >
+                                Aula {classHour}
+                              </span>
+
+                              {isOccupied ? (
+                                <div className="flex flex-col items-center gap-1 w-full">
+                                  <ShieldAlert className="w-4 h-4 text-red-700 dark:text-red-300 shrink-0" />
+                                  <span className="text-xs font-semibold leading-tight line-clamp-1 max-w-full px-1">
+                                    {occupier?.professorName}
+                                  </span>
+                                  {occupier?.hasTv && (
+                                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold bg-bg-surface text-text-primary px-2 py-0.5 rounded-md border border-border-default">
+                                      <Tv className="w-3 h-3" /> TV
+                                    </span>
+                                  )}
+                                </div>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 text-xs font-semibold text-text-secondary mt-1">
+                                  <Check className="w-3.5 h-3.5" /> Livre
+                                </span>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            ) : (
+              <SixLabOverview
+                mode={viewMode}
+                selectedDate={selectedDate}
+                monthSchedules={monthSchedules}
+                hideWeekends={hideWeekends}
+                currentUser={user}
+                interactive={false}
+                onSelectLabSlot={({ laboratory, date }) => {
+                  setSelectedLab(laboratory);
+                  setSelectedDate(date);
+                  setCurrentMonth(date);
+                  setViewMode("single-lab");
+                }}
+                onSwitchToSingleLab={(laboratory, date) => {
+                  setSelectedLab(laboratory);
+                  if (date) {
+                    setSelectedDate(date);
+                    setCurrentMonth(date);
+                  }
+                  setViewMode("single-lab");
+                }}
+              />
+            )}
+          </div>
+        </div>
+      </div>
+    </AppShell>
   );
 }

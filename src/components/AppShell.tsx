@@ -146,6 +146,7 @@ export function AppShell({
         </nav>
 
         <div className="p-3 border-t border-border-default space-y-2.5">
+          <PwaInstallButton />
           {isAuthenticated && user ? (
             <div className="p-2.5 rounded-xl bg-bg-secondary border border-border-default space-y-2">
               <div className="min-w-0">
@@ -161,8 +162,8 @@ export function AppShell({
                 <button
                   type="button"
                   onClick={handleLogoutClick}
+                  title="Encerrar sessão"
                   className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-950/50 transition-colors cursor-pointer"
-                  aria-label="Encerrar sessão"
                 >
                   <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>Sair</span>
@@ -216,7 +217,6 @@ export function AppShell({
                   <HelpCircle className="w-4 h-4" aria-hidden="true" />
                 </button>
               )}
-              <PwaInstallButton />
               <ThemeToggle variant="icon" />
               {isAuthenticated ? (
                 <button
@@ -242,6 +242,14 @@ export function AppShell({
         </header>
 
         <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 py-5 sm:py-7">
+          {isAuthenticated && user && (
+            <div className="lg:hidden mb-4 flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-bg-surface border border-border-default">
+              <span className="text-xs font-semibold text-text-primary truncate">
+                {user.name || "Servidor"}
+              </span>
+              <RoleBadge role={user.role} size="xs" showIcon />
+            </div>
+          )}
           {children}
         </main>
       </div>

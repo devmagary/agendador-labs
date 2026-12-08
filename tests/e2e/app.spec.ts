@@ -56,13 +56,16 @@ test.describe("AgendaLab E2E Smoke & Critical Flows", () => {
     await page.goto("/dashboard?stagingPreview=1");
 
     await expect(page.getByTestId("staging-banner")).toBeVisible();
-    await expect(page.getByText(/Prof\. Ana Silva/i).first()).toBeVisible();
+    await expect(
+      page.getByText(/Prof\. Ana Silva/i).filter({ visible: true }).first()
+    ).toBeVisible();
     await assertNoHorizontalOverflow(page);
 
     const skipTourButton = page.getByRole("button", { name: /^Pular$/i });
-    if (await skipTourButton.isVisible().catch(() => false)) {
-      await skipTourButton.click();
-    }
+    await skipTourButton
+      .waitFor({ state: "visible", timeout: 2000 })
+      .then(() => skipTourButton.click())
+      .catch(() => {});
 
     const dialogMessages: string[] = [];
     page.on("dialog", async (dialog) => {
@@ -106,5 +109,45 @@ test.describe("AgendaLab E2E Smoke & Critical Flows", () => {
     await expect(adminPage.getByText(STAGING_READ_ONLY_MESSAGE)).toBeVisible();
 
     await adminContext.close();
+  });
+
+  test("6-lab day and week overview switchers work cleanly on /calendario and /dashboard", async ({
+    page,
+  }) => {
+    await page.goto("/calendario");
+    await page.getByRole("button", { name: /Visão Geral \(Dia\)/i }).click();
+    await expect(
+      page.getByRole("heading", { name: /Visão Geral dos 6 Laboratórios/i })
+    ).toBeVisible();
+    await assertNoHorizontalOverflow(page);
+
+    await page.getByRole("button", { name: /Visão Geral \(Semana\)/i }).click();
+    await expect(
+      page.getByRole("heading", { name: /Visão Semanal dos 6 Laboratórios/i })
+    ).toBeVisible();
+    await assertNoHorizontalOverflow(page);
+
+    await injectE2EUser(page, "professor");
+    await page.addInitScript(() => {
+      window.localStorage.setItem("agendalab-tour-e2e-prof-1", "1");
+    });
+    await page.goto("/dashboard?stagingPreview=1");
+    const skipTourBtn = page.getByRole("button", { name: /^Pular$/i });
+    await skipTourBtn
+      .waitFor({ state: "visible", timeout: 1000 })
+      .then(() => skipTourBtn.click())
+      .catch(() => {});
+
+    await page.getByRole("button", { name: /Visão Geral \(Dia\)/i }).click();
+    await expect(
+      page.getByRole("heading", { name: /Visão Geral dos 6 Laboratórios/i })
+    ).toBeVisible();
+    await assertNoHorizontalOverflow(page);
+
+    await page.getByRole("button", { name: /Visão Geral \(Semana\)/i }).click();
+    await expect(
+      page.getByRole("heading", { name: /Visão Semanal dos 6 Laboratórios/i })
+    ).toBeVisible();
+    await assertNoHorizontalOverflow(page);
   });
 });

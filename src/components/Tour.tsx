@@ -144,7 +144,7 @@ export function Tour({ steps, storageKey, onClose }: TourProps) {
                 <Sparkles className="w-5 h-5 text-white" />
               </div>
               <div className="min-w-0">
-                <p className="text-[11px] font-bold text-blue-100 uppercase tracking-wider">
+                <p className="text-[11px] font-bold text-white uppercase tracking-wider">
                   Tour guiado · Passo {stepIndex + 1} de {steps.length}
                 </p>
                 <h3 className="text-base font-bold text-white leading-tight">
@@ -191,7 +191,7 @@ export function Tour({ steps, storageKey, onClose }: TourProps) {
             <button
               type="button"
               onClick={finish}
-              className="text-xs font-bold text-gray-400 dark:text-gray-500 hover:text-gray-600 dark:hover:text-gray-300 transition-colors"
+              className="text-xs font-bold text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white transition-colors cursor-pointer"
             >
               Pular
             </button>
