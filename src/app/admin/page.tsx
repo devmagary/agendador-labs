@@ -6,6 +6,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useMemo } from "react";
 import { auth, db } from "@/lib/firebase";
+import { blockWriteIfStaging } from "@/lib/staging-guard";
 import { collection, query, onSnapshot, setDoc, updateDoc, doc, deleteDoc, writeBatch, serverTimestamp, addDoc } from "firebase/firestore";
 import { 
   Users, 
@@ -395,6 +396,7 @@ export default function AdminPage() {
 
   const handleSaveCustomQuota = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
+    if (blockWriteIfStaging(setError)) return;
     const profNameClean = targetCustomProfName.trim();
     if (!profNameClean) {
       setError("Por favor, selecione ou informe o nome do professor.");
@@ -447,6 +449,7 @@ export default function AdminPage() {
   };
 
   const handleRemoveCustomQuota = async (docId: string, profName: string) => {
+    if (blockWriteIfStaging(setError)) return;
     if (!confirm(`Tem certeza que deseja restaurar a cota de ${profName} para o padrão do sistema?`)) return;
     setError("");
     try {
@@ -474,6 +477,7 @@ export default function AdminPage() {
   // Handler to update global system settings
   const handleSaveSettings = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
+    if (blockWriteIfStaging(setError)) return;
     if (!usePerLabQuotaInput && weeklyQuotaInput < 1) {
       setError("A cota semanal global deve ser de pelo menos 1 aula.");
       return;
@@ -619,6 +623,7 @@ export default function AdminPage() {
   }, [bulkText, allowedUsers, registeredUsers]);
 
   const handleManualSigeducSync = async () => {
+    if (blockWriteIfStaging(setSigeducSyncError)) return;
     setIsSyncingSigeduc(true);
     setSigeducSyncMsg("");
     setSigeducSyncError("");
@@ -663,6 +668,7 @@ export default function AdminPage() {
 
   const handleAddExceptionEmail = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (blockWriteIfStaging(setError)) return;
     setError("");
     setMsg("");
 
@@ -712,6 +718,7 @@ export default function AdminPage() {
   };
 
   const handleRevokeExceptionEmail = async (emailId: string) => {
+    if (blockWriteIfStaging(setError)) return;
     if (!confirm(`Revogar a liberação de exceção do e-mail "${emailId}"?`)) return;
     setError("");
     setMsg("");
@@ -734,6 +741,7 @@ export default function AdminPage() {
   };
 
   const handleBulkImport = async () => {
+    if (blockWriteIfStaging(setError)) return;
     if (parsedBulkUsers.length === 0) return;
     setError("");
     setMsg("");
@@ -775,6 +783,7 @@ export default function AdminPage() {
   };
 
   const handleRevokeAllowed = async (id: string) => {
+    if (blockWriteIfStaging(setError)) return;
     try {
       await deleteDoc(doc(db, "allowed_users", id));
       if (user) {
@@ -794,6 +803,7 @@ export default function AdminPage() {
     target: UserDoc,
     nextRole: "professor" | "secretario" | "admin"
   ) => {
+    if (blockWriteIfStaging(setError)) return;
     if (target.role === nextRole) return;
     if (target.id === user?.uid && nextRole !== "admin") {
       setError("Você não pode remover seu próprio perfil de Coordenador por aqui.");
@@ -824,6 +834,7 @@ export default function AdminPage() {
   };
 
   const handleDeleteUser = async (target: UserDoc) => {
+    if (blockWriteIfStaging(setError)) return;
     if (target.id === user?.uid) {
       setError("Você não pode excluir seu próprio usuário ativo.");
       return;
@@ -1888,8 +1899,10 @@ export default function AdminPage() {
                           </div>
 
                           <div className="space-y-1">
-                             <label className="text-xs font-bold text-gray-700 dark:text-gray-300">Tipo de Perfil</label>
+                             <label htmlFor="exception-role-select" className="text-xs font-bold text-gray-700 dark:text-gray-300">Tipo de Perfil</label>
                              <select
+                               id="exception-role-select"
+                               aria-label="Tipo de Perfil da exceção"
                                value={newExceptionRole}
                                onChange={(e) => setNewExceptionRole(e.target.value as "professor" | "secretario" | "admin")}
                                className="w-full text-sm font-bold p-3 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded-xl text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-600 shadow-2xs cursor-pointer"
@@ -1920,8 +1933,10 @@ export default function AdminPage() {
                         </div>
 
                         <div className="space-y-1">
-                          <label className="text-xs font-bold text-gray-700 dark:text-gray-300">Perfil para os Nomes Importados</label>
+                          <label htmlFor="bulk-role-select" className="text-xs font-bold text-gray-700 dark:text-gray-300">Perfil para os Nomes Importados</label>
                           <select
+                            id="bulk-role-select"
+                            aria-label="Perfil para os Nomes Importados"
                             value={bulkRole}
                             onChange={(e) => setBulkRole(e.target.value as "professor" | "secretario")}
                             className="w-full text-sm font-bold p-3 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded-xl text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-600 shadow-2xs cursor-pointer"

@@ -14,6 +14,7 @@ import {
   normalizeText,
   type RosterCandidate,
 } from "@/lib/google-matching";
+import { isStagingReadOnlyEnv, STAGING_READ_ONLY_MESSAGE } from "@/lib/staging-guard";
 import { runSigeducSyncIfNeeded } from "@/lib/sigeduc-firestore-sync";
 
 export const runtime = "nodejs";
@@ -242,18 +243,20 @@ export async function POST(request: Request) {
           ? existingData.name.trim()
           : formatProperSchoolName(decoded.name || emailLower.split("@")[0] || "Usuário");
 
-      await userDocSnap.ref.set(
-        {
-          name: officialName,
-          role: effectiveRole,
-          email: emailLower,
-          photoURL: typeof decoded.picture === "string" ? decoded.picture : null,
-          authProvider: "google",
-          mustChangePassword: false,
-          lastLoginAt: FieldValue.serverTimestamp(),
-        },
-        { merge: true }
-      );
+      if (!isStagingReadOnlyEnv()) {
+        await userDocSnap.ref.set(
+          {
+            name: officialName,
+            role: effectiveRole,
+            email: emailLower,
+            photoURL: typeof decoded.picture === "string" ? decoded.picture : null,
+            authProvider: "google",
+            mustChangePassword: false,
+            lastLoginAt: FieldValue.serverTimestamp(),
+          },
+          { merge: true }
+        );
+      }
 
       return NextResponse.json({
         status: "ok",
@@ -265,6 +268,16 @@ export async function POST(request: Request) {
           photoURL: typeof decoded.picture === "string" ? decoded.picture : null,
         },
       });
+    }
+
+    if (isStagingReadOnlyEnv()) {
+      return NextResponse.json(
+        {
+          code: "staging_read_only",
+          error: STAGING_READ_ONLY_MESSAGE,
+        },
+        { status: 403 }
+      );
     }
 
     // Garante que a lista do SIGEduc esteja razoavelmente atualizada antes do vínculo (sem travar login)

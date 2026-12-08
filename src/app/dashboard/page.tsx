@@ -6,6 +6,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useMemo } from "react";
 import { auth, db } from "@/lib/firebase";
+import { blockWriteIfStaging } from "@/lib/staging-guard";
 import { signOut } from "firebase/auth";
 import { collection, query, where, onSnapshot, addDoc, serverTimestamp, deleteDoc, doc } from "firebase/firestore";
 import {
@@ -438,6 +439,7 @@ export default function DashboardPage() {
   };
 
   const handleSaveSchedule = async () => {
+    if (blockWriteIfStaging()) return;
     if (!user || !selectedShift || selectedClasses.length === 0 || !selectedDate) return;
 
     let finalProfName = user.name;
@@ -577,6 +579,7 @@ export default function DashboardPage() {
   };
 
   const handleCancelReservation = async (scheduleId: string) => {
+    if (blockWriteIfStaging()) return;
     if (!user) return;
     const targetSchedule = schedules.find((s) => s.id === scheduleId);
     if (!targetSchedule) return;

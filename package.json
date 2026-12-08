@@ -7,9 +7,14 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "typecheck": "tsc --noEmit",
     "test:google-auth": "node scripts/test_google_auth_policy.mjs",
     "test:sigeduc": "node scripts/test_sigeduc_parser.mjs",
-    "test:logic": "node scripts/test_business_logic.mjs"
+    "test:logic": "node scripts/test_business_logic.mjs",
+    "test:staging": "node scripts/test_staging_guard.mjs",
+    "test:unit": "npm run test:logic && npm run test:sigeduc && npm run test:google-auth && npm run test:staging",
+    "test:e2e": "node scripts/run_e2e.mjs",
+    "test:all": "npm run test:unit && npm run typecheck && npm run lint && npm run build && npm run test:e2e"
   },
   "dependencies": {
     "date-fns": "^4.1.0",
@@ -22,7 +27,9 @@
     "xlsx": "^0.18.5"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@eslint/eslintrc": "^3",
+    "@playwright/test": "^1.65.2",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
     "@types/react": "^19",

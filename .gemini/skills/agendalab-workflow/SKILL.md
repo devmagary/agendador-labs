@@ -12,23 +12,28 @@ Esta skill complementa o `AGENTS.md` e a skill `frontend-design-system`, padroni
 
 ---
 
-## 1. Protocolo Obrigatório Pós-Alteração (Build -> Test -> Commit -> Push)
+## 1. Protocolo Obrigatório Pós-Alteração (Testes -> Build -> Commit -> Push)
 
-Sempre que concluir uma tarefa ou alteração de código/documentação no repositório `agendador-labs-main`, siga esta sequência estrita:
+Sempre que concluir uma tarefa ou alteração de código/documentação no repositório `agendador-labs-main` (por padrão na branch `staging`), siga esta sequência estrita:
 
 ### Etapa A — Testes e Build
-1. Rode a suíte de lógica de negócios:
+1. Rode todas as suítes unitárias e de políticas:
    ```powershell
-   node scripts/test_business_logic.mjs
+   npm run test:unit
    ```
-2. Rode os testes de política Google OAuth e parser do SIGEduc:
+   *(Inclui `test:logic`, `test:sigeduc`, `test:google-auth` e `test:staging`.)*
+2. Rode verificação estrita de tipos e lint:
    ```powershell
-   npm run test:google-auth
-   npm run test:sigeduc
+   npm run typecheck
+   npm run lint
    ```
-3. Valide o build completo de produção do Next.js (TypeScript + ESLint + bundling):
+3. Valide o build completo de produção do Next.js:
    ```powershell
    npm run build
+   ```
+4. Rode os testes E2E + acessibilidade WCAG (quando alterar UI/rotas/fluxos):
+   ```powershell
+   npm run test:e2e
    ```
    - Em caso de dúvida por cache antigo do Next.js no Windows, limpe `.next` antes de rodar `npm run build`.
    - **Nunca** prossiga para commit/push se qualquer teste ou o `npm run build` falhar.
@@ -42,7 +47,7 @@ Sempre que concluir uma tarefa ou alteração de código/documentação no repos
 2. Confirme que **nenhum** arquivo sensível está sendo versionado:
    - `.env`, `.env.local`, `serviceAccount*.json`
    - `professores.pdf` ou exportações `.xlsx`
-   - Artefatos temporários em `.agents/`, `.next/`, `.vercel/`
+   - Artefatos temporários em `.agents/`, `.next/`, `.vercel/`, `playwright-report/`, `test-results/`
 
 ### Etapa C — Commit Semântico em Português & Push Automático
 1. Adicione apenas os arquivos pertinentes com `git add ...`.
@@ -53,11 +58,11 @@ Sempre que concluir uma tarefa ou alteração de código/documentação no repos
    - `refactor: ...` (reorganização de código/componentes)
    - `docs: ...` (documentação, `README.md`, `AGENTS.md`, skills, planos)
    - `chore: ...` (configurações, `.gitignore`, scripts)
-3. Envie imediatamente para o repositório remoto:
+3. Envie imediatamente para a branch de homologação `staging` (e promova para `main` via Pull Request após o GitHub Actions validar):
    ```powershell
-   git push origin main
+   git push origin staging
    ```
-   - Caso haja atualização prévia no remoto, faça `git pull --rebase origin main` somente se não houver conflitos complexos, revalide testes/build e então dê `git push origin main`.
+   - Caso haja atualização prévia no remoto, faça `git pull --rebase origin staging` somente se não houver conflitos complexos, revalide testes/build e então dê `git push origin staging`.
 
 ---
 

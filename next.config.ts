@@ -22,9 +22,15 @@ function resolveFirebaseHostingOrigin(): string | null {
 }
 
 const firebaseHostingOrigin = resolveFirebaseHostingOrigin();
+const isPreviewBuild = process.env.VERCEL_ENV === "preview";
 
 const nextConfig: NextConfig = {
   serverExternalPackages: ["firebase-admin"],
+  env: {
+    NEXT_PUBLIC_STAGING_READ_ONLY:
+      process.env.NEXT_PUBLIC_STAGING_READ_ONLY ||
+      (isPreviewBuild ? "true" : "false"),
+  },
   async rewrites() {
     if (!firebaseHostingOrigin) {
       return [];

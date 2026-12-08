@@ -1,0 +1,67 @@
+name: AgendaLab CI (Staging & PR Gate)
+
+on:
+  push:
+    branches:
+      - staging
+  pull_request:
+    branches:
+      - main
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality-and-e2e:
+    name: Testes, Build, E2E e Acessibilidade WCAG
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    env:
+      NEXT_PUBLIC_FIREBASE_API_KEY: demo-api-key
+      NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: demo.firebaseapp.com
+      NEXT_PUBLIC_FIREBASE_PROJECT_ID: demo-project
+      NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET: demo.appspot.com
+      NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: "12345"
+      NEXT_PUBLIC_FIREBASE_APP_ID: 1:12345:web:12345
+      NEXT_PUBLIC_E2E_MOCK: "true"
+
+    steps:
+      - name: Baixar repositório
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Executar testes unitários e de regras
+        run: npm run test:unit
+
+      - name: Verificar TypeScript
+        run: npm run typecheck
+
+      - name: Verificar ESLint
+        run: npm run lint
+
+      - name: Compilar build Next.js
+        run: npm run build
+
+      - name: Instalar Chromium do Playwright
+        run: npx playwright install --with-deps chromium
+
+      - name: Executar E2E + Auditoria WCAG 2.1 AA
+        run: npm run test:e2e
+
+      - name: Publicar relatório Playwright em caso de falha
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 7

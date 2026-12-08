@@ -7,6 +7,7 @@ import {
 } from "@/lib/firebase-admin";
 import { runSigeducSyncIfNeeded } from "@/lib/sigeduc-firestore-sync";
 import { isAdminEmail } from "@/lib/google-access-policy";
+import { isStagingReadOnlyEnv, STAGING_READ_ONLY_MESSAGE } from "@/lib/staging-guard";
 
 export const runtime = "nodejs";
 
@@ -37,6 +38,12 @@ function isInvalidTokenError(code: string): boolean {
  * (CETEP Alberto Torres). Exclusivo para usuários com papel `admin`.
  */
 export async function POST(request: Request) {
+  if (isStagingReadOnlyEnv()) {
+    return json(
+      { error: STAGING_READ_ONLY_MESSAGE, code: "STAGING_READ_ONLY" },
+      403
+    );
+  }
   try {
     const authorization = request.headers.get("authorization") ?? "";
     const token = authorization.match(/^Bearer\s+(.+)$/i)?.[1]?.trim();

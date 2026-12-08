@@ -8,24 +8,28 @@ This version has breaking changes — APIs, conventions, and file structure may 
 
 Você é o agente especialista do **AgendaLab**, uma aplicação Web Full-Stack (PWA) para gestão e agendamento em tempo real de laboratórios escolares.
 
-Repositório remoto oficial: `https://github.com/devmagary/agendador-labs` (`origin`, branch `main`).
+Repositório remoto oficial: `https://github.com/devmagary/agendador-labs` (`origin`).
+
+- **Branch `main`:** Produção oficial (`https://agendador-labs.vercel.app`). Atualizada via Pull Request a partir de `staging` após aprovação no CI.
+- **Branch `staging`:** Branch permanente de homologação e desenvolvimento contínuo. O Preview da Vercel em `staging` roda em **modo somente leitura** (`src/lib/staging-guard.ts`) para não gravar dados de teste no banco real da escola.
 
 ---
 
-## 1. Regra Obrigatória de Git (Build -> Commit -> Push)
+## 1. Regra Obrigatória de Git (Testes -> Build -> Commit -> Push)
 
-**A CADA ALTERAÇÃO** solicitada e concluída neste workspace, antes de finalizar a resposta ao usuário, você **DEVE** executar obrigatoriamente o fluxo abaixo:
+**A CADA ALTERAÇÃO** solicitada e concluída neste workspace (por padrão na branch **`staging`**; nunca envie direto para `main` sem autorização explícita), antes de finalizar a resposta ao usuário, você **DEVE** executar obrigatoriamente o fluxo abaixo:
 
 1. **Validar Testes e Build:**
-   - Execute `node scripts/test_business_logic.mjs`, `node scripts/test_sigeduc_parser.mjs` e `npm run test:google-auth`.
+   - Execute `npm run test:unit` (`test:logic`, `test:sigeduc`, `test:google-auth`, `test:staging`), `npm run typecheck` e `npm run lint`.
    - Execute `npm run build` e confirme saída com código `0` (zero erros de TypeScript/ESLint/Next.js).
+   - Quando alterar interface, rotas ou fluxos críticos, execute também `npm run test:e2e` (Playwright Desktop + Mobile + auditoria WCAG 2.1 AA).
 2. **Inspecionar Segurança e Arquivos Modificados:**
    - Rode `git status --short` e confira o `git diff`.
-   - **NUNCA** adicione ao Git arquivos sensíveis ou temporários (`.env*`, `serviceAccount*.json`, `professores.pdf`, `.next/`, `.vercel/`, `.agents/`, `*.xlsx`).
+   - **NUNCA** adicione ao Git arquivos sensíveis ou temporários (`.env*`, `serviceAccount*.json`, `professores.pdf`, `.next/`, `.vercel/`, `.agents/`, `playwright-report/`, `test-results/`, `*.xlsx`).
 3. **Criar Commit Padronizado em Português:**
    - Utilize Conventional Commits em português (`feat:`, `fix:`, `style:`, `refactor:`, `docs:`, `chore:`) descrevendo claramente o que mudou.
 4. **Enviar para o Repositório Remoto:**
-   - Execute `git push origin main` imediatamente após o commit e confirme que a branch local e a remota estão sincronizadas.
+   - Execute `git push origin staging` (ou o branch de trabalho acordado) imediatamente após o commit e confirme que a branch local e a remota estão sincronizadas. Para promover para produção, abra/atualize o Pull Request `staging -> main` após o CI passar.
 
 *(Consulte também a skill `.gemini/skills/agendalab-workflow/SKILL.md` para checklists operacionais detalhados.)*
 

@@ -28,6 +28,37 @@ const AuthContext = createContext<AuthContextType>({
   refreshUser: async () => {},
 });
 
+function readLocalE2EMockUser(): AppUser | null {
+  if (process.env.NEXT_PUBLIC_E2E_MOCK !== "true" || typeof window === "undefined") {
+    return null;
+  }
+  const host = window.location.hostname;
+  if (host !== "localhost" && host !== "127.0.0.1") {
+    return null;
+  }
+  try {
+    const raw = window.localStorage.getItem("agendalab-e2e-user");
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<AppUser>;
+    if (!parsed?.uid || !parsed?.name || !parsed?.role) return null;
+    return {
+      uid: String(parsed.uid),
+      name: String(parsed.name),
+      email: typeof parsed.email === "string" ? parsed.email : undefined,
+      photoURL: typeof parsed.photoURL === "string" ? parsed.photoURL : null,
+      authProvider: parsed.authProvider === "google" ? "google" : "password",
+      role:
+        parsed.role === "admin" ||
+        parsed.role === "secretario" ||
+        parsed.role === "professor"
+          ? parsed.role
+          : "professor",
+    };
+  } catch {
+    return null;
+  }
+}
+
 export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const [user, setUser] = useState<AppUser | null>(null);
   const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
@@ -62,6 +93,14 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   }, []);
 
   useEffect(() => {
+    const mockUser = readLocalE2EMockUser();
+    if (mockUser) {
+      setUser(mockUser);
+      setFirebaseUser(null);
+      setLoading(false);
+      return;
+    }
+
     const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
       setFirebaseUser(fbUser);
       if (fbUser) {
