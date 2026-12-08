@@ -16,8 +16,8 @@ test.describe("AgendaLab E2E Smoke & Critical Flows", () => {
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "AgendaLab" })).toBeVisible();
     await expect(page.getByRole("button", { name: /Entrar com o Google/i })).toBeVisible();
-    await expect(page.getByRole("link", { name: /Painel Público/i })).toBeVisible();
-    await expect(page.getByRole("link", { name: /Histórico/i })).toBeVisible();
+    await expect(page.getByRole("link", { name: /Painel Público/i }).first()).toBeVisible();
+    await expect(page.getByRole("link", { name: /Histórico/i }).first()).toBeVisible();
     await assertNoHorizontalOverflow(page);
 
     await page.goto("/calendario");

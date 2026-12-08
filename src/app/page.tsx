@@ -15,6 +15,7 @@ import { auth } from "@/lib/firebase";
 import { useAuth } from "@/contexts/AuthContext";
 import { useRouter } from "next/navigation";
 import {
+  ArrowRight,
   CalendarClock,
   CheckCircle2,
   Globe,
@@ -26,6 +27,7 @@ import {
 } from "lucide-react";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { RoleBadge } from "@/components/RoleBadge";
+import { LABORATORIES } from "@/constants/laboratories";
 import type { RosterCandidate } from "@/lib/google-matching";
 import Link from "next/link";
 
@@ -238,8 +240,11 @@ export default function LoginPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-gray-950 transition-colors">
-        <div className="w-8 h-8 border-4 border-blue-600 border-t-transparent rounded-full animate-spin" />
+      <div className="min-h-screen flex items-center justify-center bg-bg-primary transition-colors">
+        <div
+          className="w-8 h-8 border-4 border-neutral-900 dark:border-neutral-100 border-t-transparent rounded-full animate-spin"
+          aria-label="Carregando sessão"
+        />
       </div>
     );
   }
@@ -249,257 +254,341 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen relative flex flex-col justify-center items-center p-4 sm:p-6 bg-gray-50 dark:bg-gray-950 transition-colors">
-      {/* THEME TOGGLE TOP RIGHT */}
-      <div className="fixed top-4 right-4 sm:top-6 sm:right-6 z-40">
-        <ThemeToggle variant="icon" />
-      </div>
-
-      {/* DECORATIVE AMBIENT GLOW */}
-      <div className="pointer-events-none fixed inset-0 overflow-hidden">
-        <div className="absolute -top-40 -right-40 w-96 h-96 bg-blue-500/10 dark:bg-blue-500/5 rounded-full blur-3xl" />
-        <div className="absolute -bottom-40 -left-40 w-96 h-96 bg-indigo-500/10 dark:bg-indigo-500/5 rounded-full blur-3xl" />
-      </div>
-
-      <div className="w-full max-w-md relative z-10">
-        <div className="bg-white dark:bg-gray-900 rounded-3xl shadow-xl shadow-gray-200/60 dark:shadow-black/40 border border-gray-100 dark:border-gray-800 overflow-hidden transition-colors">
-          {/* BRAND HEADER */}
-          <div className="bg-gradient-to-br from-blue-600 via-blue-700 to-indigo-800 px-6 py-8 sm:px-8 text-center">
-            <div className="w-14 h-14 bg-white/15 backdrop-blur-md rounded-2xl flex items-center justify-center mx-auto mb-3.5 shadow-inner border border-white/20">
-              <CalendarClock className="w-8 h-8 text-white" />
+    <div className="min-h-screen bg-bg-primary text-text-primary flex flex-col transition-colors">
+      {/* TOP BAR */}
+      <header className="w-full border-b border-border-default bg-bg-surface/90 backdrop-blur-md">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-neutral-900 dark:bg-neutral-100 text-white dark:text-neutral-950 flex items-center justify-center shrink-0">
+              <CalendarClock className="w-5 h-5" aria-hidden="true" />
             </div>
-            <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
-              AgendaLab
-            </h1>
-            <p className="text-blue-100 text-xs sm:text-sm font-medium mt-1">
-              Gestão de Laboratórios • CETEP Alberto Torres
-            </p>
+            <div className="min-w-0">
+              <h1 className="text-base sm:text-lg font-bold tracking-tight text-text-primary truncate">
+                AgendaLab
+              </h1>
+              <p className="text-xs text-text-muted truncate">
+                CETEP Recôncavo II Alberto Torres
+              </p>
+            </div>
           </div>
 
-          <div className="p-6 sm:p-8 space-y-5">
-            {error && (
-              <div className="bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300 p-3.5 rounded-2xl text-xs sm:text-sm border border-red-200 dark:border-red-900/60 font-medium flex items-start gap-2.5 animate-fade-in">
-                <X className="w-4 h-4 shrink-0 mt-0.5 text-red-500" />
-                <span>{error}</span>
-              </div>
-            )}
-
-            {pendingConfirmation ? (
-              /* STEP 2: SCHOOL IDENTITY LINKING CONFIRMATION */
-              <div className="space-y-4 animate-fade-in">
-                <div className="p-3.5 rounded-2xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 space-y-1">
-                  <div className="flex items-center gap-2 text-xs font-bold text-blue-800 dark:text-blue-300 uppercase tracking-wider">
-                    <UserCheck className="w-4 h-4 shrink-0" />
-                    Confirmar Vínculo Escolar
-                  </div>
-                  <p className="text-xs text-blue-900 dark:text-blue-200 leading-relaxed">
-                    Conta Google conectada: <strong className="break-all">{pendingConfirmation.email}</strong>. Confirme seu nome oficial na escola para preservar suas reservas, cotas e perfil:
-                  </p>
-                </div>
-
-                {pendingConfirmation.suggestedCandidates.length > 0 && (
-                  <div className="space-y-2">
-                    <p className="text-[11px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                      Sugestões encontradas na lista da escola
-                    </p>
-                    <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
-                      {pendingConfirmation.suggestedCandidates.map((cand) => (
-                        <button
-                          key={cand.id}
-                          type="button"
-                          disabled={loadingAction}
-                          onClick={() => void handleConfirmCandidate(cand.id)}
-                          className="w-full text-left p-3 rounded-xl border border-blue-200 dark:border-blue-800 bg-blue-50/40 dark:bg-blue-950/20 hover:bg-blue-50 dark:hover:bg-blue-950/50 transition-all flex items-center justify-between gap-2 cursor-pointer disabled:opacity-60"
-                        >
-                          <div className="min-w-0">
-                            <p className="text-sm font-bold text-gray-900 dark:text-white truncate">
-                              {cand.name}
-                            </p>
-                            <p className="text-[11px] text-gray-500 dark:text-gray-400">
-                              Clique para vincular seu Google a este cadastro
-                            </p>
-                          </div>
-                          <RoleBadge role={cand.role} size="xs" />
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {pendingConfirmation.allCandidates.length > 0 && (
-                  <div className="space-y-2 pt-1">
-                    <button
-                      type="button"
-                      onClick={() => setShowAllCandidates((prev) => !prev)}
-                      className="text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
-                    >
-                      {showAllCandidates
-                        ? "Ocultar lista completa da escola"
-                        : "Meu nome está diferente — buscar na lista completa"}
-                    </button>
-
-                    {showAllCandidates && (
-                      <div className="space-y-2 p-3 rounded-2xl bg-gray-50 dark:bg-gray-800/70 border border-gray-200 dark:border-gray-700">
-                        <div className="relative">
-                          <Search className="w-3.5 h-3.5 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                          <input
-                            type="text"
-                            value={candidateSearch}
-                            onChange={(e) => setCandidateSearch(e.target.value)}
-                            placeholder="Buscar nome na lista..."
-                            className="w-full pl-8 pr-3 py-2 text-xs rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 text-gray-900 dark:text-white outline-none focus:border-blue-500"
-                          />
-                        </div>
-                        <div className="max-h-40 overflow-y-auto space-y-1">
-                          {filteredAllCandidates.map((cand) => (
-                            <button
-                              key={cand.id}
-                              type="button"
-                              disabled={loadingAction}
-                              onClick={() => void handleConfirmCandidate(cand.id)}
-                              className="w-full text-left px-3 py-2 rounded-lg bg-white dark:bg-gray-900 hover:bg-blue-50 dark:hover:bg-blue-950/40 border border-gray-100 dark:border-gray-800 flex items-center justify-between gap-2 text-xs cursor-pointer disabled:opacity-60"
-                            >
-                              <span className="font-semibold text-gray-800 dark:text-gray-200 truncate">
-                                {cand.name}
-                              </span>
-                              <RoleBadge role={cand.role} size="xs" />
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                <div className="pt-2 border-t border-gray-100 dark:border-gray-800 space-y-2">
-                  <button
-                    type="button"
-                    disabled={loadingAction}
-                    onClick={() => void handleUseDefaultGoogleName()}
-                    className="w-full py-2.5 px-4 rounded-xl text-xs font-bold bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-800 dark:text-gray-200 transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
-                  >
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                    <span>
-                      Não estou na lista — entrar como &quot;{pendingConfirmation.defaultName}&quot;
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={loadingAction}
-                    onClick={() => void handleCancelConfirmation()}
-                    className="w-full py-2 text-xs font-semibold text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 transition-colors cursor-pointer"
-                  >
-                    Cancelar e trocar conta Google
-                  </button>
-                </div>
-              </div>
-            ) : (
-              /* STEP 1: EXCLUSIVE INSTITUTIONAL GOOGLE LOGIN */
-              <div className="space-y-5">
-                <div className="space-y-2 text-center">
-                  <h2 className="text-lg font-bold text-gray-900 dark:text-white">
-                    Acesso Institucional
-                  </h2>
-                  <p className="text-xs sm:text-sm text-gray-600 dark:text-gray-300 leading-relaxed">
-                    Entre utilizando sua conta Google institucional da rede estadual{" "}
-                    <strong className="text-blue-700 dark:text-blue-400 font-bold">
-                      @enova.educacao.ba.gov.br
-                    </strong>
-                    .
-                  </p>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => void handleGoogleLogin()}
-                  disabled={loadingAction}
-                  className="w-full py-3.5 px-4 rounded-2xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700/80 text-gray-900 dark:text-white font-bold text-sm shadow-sm hover:shadow transition-all active:scale-[0.98] disabled:opacity-60 flex items-center justify-center gap-3 cursor-pointer"
-                >
-                  {loadingAction ? (
-                    <>
-                      <div className="w-5 h-5 border-2 border-blue-600 border-t-transparent rounded-full animate-spin" />
-                      <span>Validando conta Google...</span>
-                    </>
-                  ) : (
-                    <>
-                      <svg
-                        className="w-5 h-5 shrink-0"
-                        viewBox="0 0 24 24"
-                        aria-hidden="true"
-                      >
-                        <path
-                          fill="#4285F4"
-                          d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
-                        />
-                        <path
-                          fill="#34A853"
-                          d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"
-                        />
-                        <path
-                          fill="#FBBC05"
-                          d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
-                        />
-                        <path
-                          fill="#EA4335"
-                          d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
-                        />
-                      </svg>
-                      <span>Entrar com o Google</span>
-                    </>
-                  )}
-                </button>
-
-                <div className="rounded-2xl bg-slate-50 dark:bg-gray-800/70 border border-slate-200 dark:border-gray-700/80 p-3.5 flex items-start gap-2.5 text-left">
-                  <ShieldCheck className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />
-                  <p className="text-[11px] sm:text-xs text-gray-600 dark:text-gray-300 leading-relaxed">
-                    Não é mais necessário usuário ou senha. Caso utilize um Gmail externo autorizado em caráter de exceção pela Coordenação, basta selecioná-lo no botão acima.
-                  </p>
-                </div>
-
-                {/* PUBLIC ROUTES */}
-                <div className="pt-4 border-t border-gray-100 dark:border-gray-800 grid grid-cols-2 gap-2.5">
-                  <Link
-                    href="/calendario"
-                    className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs font-bold text-blue-700 dark:text-blue-300 bg-blue-50/80 dark:bg-blue-950/50 hover:bg-blue-100 dark:hover:bg-blue-900/50 border border-blue-200/80 dark:border-blue-800/80 transition-colors"
-                  >
-                    <Globe className="w-3.5 h-3.5 shrink-0" />
-                    <span>Painel Público</span>
-                  </Link>
-                  <Link
-                    href="/logs"
-                    className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50/80 dark:bg-emerald-950/50 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 border border-emerald-200/80 dark:border-emerald-800/80 transition-colors"
-                  >
-                    <History className="w-3.5 h-3.5 shrink-0" />
-                    <span>Histórico</span>
-                  </Link>
-                </div>
-              </div>
-            )}
+          <div className="flex items-center gap-2 shrink-0">
+            <Link
+              href="/calendario"
+              className="hidden sm:inline-flex items-center gap-1.5 min-h-[40px] px-3 rounded-xl text-xs font-semibold text-text-secondary hover:text-text-primary hover:bg-bg-secondary border border-transparent hover:border-border-default transition-colors"
+            >
+              <Globe className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Painel Público</span>
+            </Link>
+            <ThemeToggle variant="icon" />
           </div>
         </div>
+      </header>
 
-        <footer className="mt-5 text-center space-y-1.5">
-          <p className="text-[11px] text-gray-400 dark:text-gray-500">
+      {/* MAIN CONTENT */}
+      <main className="flex-1 flex items-center justify-center px-4 sm:px-6 py-8 sm:py-12">
+        <div className="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
+          {/* LEFT: CALM INSTITUTIONAL OVERVIEW */}
+          <section
+            aria-label="Visão geral do AgendaLab"
+            className="lg:col-span-6 space-y-6 order-2 lg:order-1"
+          >
+            <div className="space-y-3">
+              <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-bg-surface border border-border-default text-text-secondary">
+                Gestão de Laboratórios • Tempo Real
+              </span>
+              <h2 className="text-2xl sm:text-4xl font-bold tracking-tight text-text-primary leading-tight">
+                Agendamento simples e sem conflitos para os laboratórios da escola.
+              </h2>
+              <p className="text-sm sm:text-base text-text-secondary leading-relaxed">
+                Consulte horários livres em segundos, reserve turnos e aulas respeitando sua
+                cota semanal e acompanhe o histórico operacional com transparência.
+              </p>
+            </div>
+
+            {/* 6 OFFICIAL LABS */}
+            <div className="space-y-2.5">
+              <p className="text-xs font-semibold uppercase tracking-wider text-text-muted">
+                6 laboratórios integrados
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {LABORATORIES.map((lab) => {
+                  const Icon = lab.icon;
+                  return (
+                    <span
+                      key={lab.id}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-bg-surface border border-border-default text-text-primary"
+                    >
+                      <span
+                        className={`w-2 h-2 rounded-full shrink-0 ${lab.color.dot}`}
+                        aria-hidden="true"
+                      />
+                      <Icon className="w-3.5 h-3.5 text-text-secondary shrink-0" aria-hidden="true" />
+                      <span>{lab.shortName}</span>
+                    </span>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* QUICK PUBLIC ROUTES */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+              <Link
+                href="/calendario"
+                className="min-h-[48px] flex items-center justify-between gap-2 px-4 py-3 rounded-xl bg-bg-surface hover:bg-bg-secondary border border-border-default text-sm font-semibold text-text-primary transition-colors"
+              >
+                <span className="flex items-center gap-2">
+                  <Globe className="w-4 h-4 text-blue-700 dark:text-blue-400 shrink-0" aria-hidden="true" />
+                  <span>Painel Público</span>
+                </span>
+                <ArrowRight className="w-4 h-4 text-text-muted shrink-0" aria-hidden="true" />
+              </Link>
+              <Link
+                href="/logs"
+                className="min-h-[48px] flex items-center justify-between gap-2 px-4 py-3 rounded-xl bg-bg-surface hover:bg-bg-secondary border border-border-default text-sm font-semibold text-text-primary transition-colors"
+              >
+                <span className="flex items-center gap-2">
+                  <History className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0" aria-hidden="true" />
+                  <span>Histórico</span>
+                </span>
+                <ArrowRight className="w-4 h-4 text-text-muted shrink-0" aria-hidden="true" />
+              </Link>
+            </div>
+          </section>
+
+          {/* RIGHT: CAL.COM-STYLE LOGIN CARD */}
+          <section
+            aria-label="Autenticação institucional"
+            className="lg:col-span-6 order-1 lg:order-2"
+          >
+            <div className="w-full max-w-md mx-auto lg:ml-auto bg-bg-surface rounded-2xl border border-border-default p-6 sm:p-8 space-y-5 shadow-xs">
+              {error && (
+                <div
+                  role="alert"
+                  className="bg-red-50 dark:bg-red-950/50 text-red-800 dark:text-red-200 p-3.5 rounded-xl text-xs sm:text-sm border border-red-200 dark:border-red-800 font-medium flex items-start gap-2.5 animate-fade-in"
+                >
+                  <X className="w-4 h-4 shrink-0 mt-0.5 text-red-600 dark:text-red-400" aria-hidden="true" />
+                  <span>{error}</span>
+                </div>
+              )}
+
+              {pendingConfirmation ? (
+                /* STEP 2: SCHOOL IDENTITY LINKING CONFIRMATION */
+                <div className="space-y-4 animate-fade-in">
+                  <div className="p-3.5 rounded-xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 space-y-1">
+                    <div className="flex items-center gap-2 text-xs font-bold text-blue-900 dark:text-blue-200 uppercase tracking-wider">
+                      <UserCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
+                      Confirmar Vínculo Escolar
+                    </div>
+                    <p className="text-xs text-blue-950 dark:text-blue-100 leading-relaxed">
+                      Conta Google conectada:{" "}
+                      <strong className="break-all">{pendingConfirmation.email}</strong>.
+                      Confirme seu nome oficial na escola para preservar suas reservas, cotas e perfil:
+                    </p>
+                  </div>
+
+                  {pendingConfirmation.suggestedCandidates.length > 0 && (
+                    <div className="space-y-2">
+                      <p className="text-xs font-semibold text-text-muted uppercase tracking-wider">
+                        Sugestões encontradas na lista da escola
+                      </p>
+                      <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+                        {pendingConfirmation.suggestedCandidates.map((cand) => (
+                          <button
+                            key={cand.id}
+                            type="button"
+                            disabled={loadingAction}
+                            onClick={() => void handleConfirmCandidate(cand.id)}
+                            className="w-full min-h-[52px] text-left p-3 rounded-xl border border-border-default bg-bg-secondary/60 hover:bg-bg-secondary hover:border-border-strong transition-colors flex items-center justify-between gap-2 cursor-pointer disabled:opacity-60"
+                          >
+                            <div className="min-w-0">
+                              <p className="text-sm font-semibold text-text-primary truncate">
+                                {cand.name}
+                              </p>
+                              <p className="text-xs text-text-muted">
+                                Clique para vincular sua conta a este cadastro
+                              </p>
+                            </div>
+                            <RoleBadge role={cand.role} size="xs" />
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {pendingConfirmation.allCandidates.length > 0 && (
+                    <div className="space-y-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setShowAllCandidates((prev) => !prev)}
+                        className="min-h-[36px] text-xs font-semibold text-blue-700 dark:text-blue-300 hover:underline cursor-pointer"
+                      >
+                        {showAllCandidates
+                          ? "Ocultar lista completa da escola"
+                          : "Meu nome está diferente — buscar na lista completa"}
+                      </button>
+
+                      {showAllCandidates && (
+                        <div className="space-y-2 p-3 rounded-xl bg-bg-secondary border border-border-default">
+                          <div className="relative">
+                            <Search
+                              className="w-3.5 h-3.5 text-text-muted absolute left-3 top-1/2 -translate-y-1/2"
+                              aria-hidden="true"
+                            />
+                            <input
+                              type="text"
+                              aria-label="Buscar nome na lista da escola"
+                              value={candidateSearch}
+                              onChange={(e) => setCandidateSearch(e.target.value)}
+                              placeholder="Buscar nome na lista..."
+                              className="w-full min-h-[40px] pl-8 pr-3 py-2 text-xs rounded-lg bg-bg-surface border border-border-default text-text-primary outline-none focus:border-border-focus"
+                            />
+                          </div>
+                          <div className="max-h-40 overflow-y-auto space-y-1">
+                            {filteredAllCandidates.map((cand) => (
+                              <button
+                                key={cand.id}
+                                type="button"
+                                disabled={loadingAction}
+                                onClick={() => void handleConfirmCandidate(cand.id)}
+                                className="w-full min-h-[40px] text-left px-3 py-2 rounded-lg bg-bg-surface hover:bg-bg-secondary border border-border-default flex items-center justify-between gap-2 text-xs cursor-pointer disabled:opacity-60"
+                              >
+                                <span className="font-semibold text-text-primary truncate">
+                                  {cand.name}
+                                </span>
+                                <RoleBadge role={cand.role} size="xs" />
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  <div className="pt-3 border-t border-border-default space-y-2">
+                    <button
+                      type="button"
+                      disabled={loadingAction}
+                      onClick={() => void handleUseDefaultGoogleName()}
+                      className="w-full min-h-[44px] py-2.5 px-4 rounded-xl text-xs font-semibold bg-bg-secondary hover:bg-neutral-200 dark:hover:bg-neutral-800 border border-border-default text-text-primary transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+                    >
+                      <CheckCircle2
+                        className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0"
+                        aria-hidden="true"
+                      />
+                      <span>
+                        Não estou na lista — entrar como &quot;{pendingConfirmation.defaultName}&quot;
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={loadingAction}
+                      onClick={() => void handleCancelConfirmation()}
+                      className="w-full min-h-[40px] py-2 text-xs font-semibold text-text-muted hover:text-text-primary transition-colors cursor-pointer"
+                    >
+                      Cancelar e trocar conta Google
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                /* STEP 1: INSTITUTIONAL GOOGLE SIGN-IN */
+                <div className="space-y-5">
+                  <div className="space-y-1.5">
+                    <h3 className="text-xl font-bold tracking-tight text-text-primary">
+                      Acesso Institucional
+                    </h3>
+                    <p className="text-sm text-text-secondary leading-relaxed">
+                      Entre com sua conta Google da rede estadual{" "}
+                      <strong className="text-text-primary font-semibold">
+                        @enova.educacao.ba.gov.br
+                      </strong>
+                      .
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => void handleGoogleLogin()}
+                    disabled={loadingAction}
+                    className="w-full min-h-[48px] py-3 px-4 rounded-xl bg-neutral-900 hover:bg-neutral-800 dark:bg-neutral-100 dark:hover:bg-neutral-200 text-white dark:text-neutral-950 font-semibold text-sm transition-colors active:scale-[0.99] disabled:opacity-60 flex items-center justify-center gap-3 cursor-pointer"
+                  >
+                    {loadingAction ? (
+                      <>
+                        <div
+                          className="w-5 h-5 border-2 border-current border-t-transparent rounded-full animate-spin"
+                          aria-hidden="true"
+                        />
+                        <span>Validando conta Google...</span>
+                      </>
+                    ) : (
+                      <>
+                        <svg
+                          className="w-5 h-5 shrink-0"
+                          viewBox="0 0 24 24"
+                          aria-hidden="true"
+                        >
+                          <path
+                            fill="#4285F4"
+                            d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
+                          />
+                          <path
+                            fill="#34A853"
+                            d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"
+                          />
+                          <path
+                            fill="#FBBC05"
+                            d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
+                          />
+                          <path
+                            fill="#EA4335"
+                            d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
+                          />
+                        </svg>
+                        <span>Entrar com o Google</span>
+                      </>
+                    )}
+                  </button>
+
+                  <div className="rounded-xl bg-bg-secondary border border-border-default p-3.5 flex items-start gap-2.5 text-left">
+                    <ShieldCheck
+                      className="w-4 h-4 text-blue-700 dark:text-blue-400 shrink-0 mt-0.5"
+                      aria-hidden="true"
+                    />
+                    <p className="text-xs text-text-secondary leading-relaxed">
+                      Não é necessário criar senha. Se utilizar um e-mail externo liberado
+                      como exceção pela Coordenação, basta selecioná-lo acima.
+                    </p>
+                  </div>
+                </div>
+              )}
+            </div>
+          </section>
+        </div>
+      </main>
+
+      {/* ACCESSIBLE FOOTER */}
+      <footer className="border-t border-border-default bg-bg-surface py-4 px-4">
+        <div className="max-w-5xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-text-muted">
+          <p>
             AgendaLab • Acesso restrito aos servidores do CETEP Recôncavo II Alberto Torres
           </p>
-          <div className="flex items-center justify-center gap-3 text-[11px] text-gray-400 dark:text-gray-500">
+          <div className="flex items-center gap-4 font-medium">
             <Link
               href="/privacidade"
-              className="hover:text-blue-600 dark:hover:text-blue-400 underline underline-offset-2 transition-colors"
+              className="hover:text-text-primary underline underline-offset-4 transition-colors"
             >
               Política de Privacidade
             </Link>
-            <span aria-hidden="true">•</span>
             <Link
               href="/termos"
-              className="hover:text-blue-600 dark:hover:text-blue-400 underline underline-offset-2 transition-colors"
+              className="hover:text-text-primary underline underline-offset-4 transition-colors"
             >
               Termos de Uso
             </Link>
           </div>
-        </footer>
-      </div>
+        </div>
+      </footer>
     </div>
   );
 }

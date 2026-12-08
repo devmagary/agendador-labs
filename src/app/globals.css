@@ -3,215 +3,184 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  /* Legacy / Base variables */
-  --background: #f9fafb;
-  --foreground: #111827;
+  /* Cal.com-inspired Crisp Neutral Surfaces (WCAG AA contrast) */
+  --background: #fafafa;
+  --foreground: #18181b;
 
-  /* =========================================
-     1. SURFACES & BACKGROUNDS
-     ========================================= */
-  --bg-primary: #f9fafb;             /* gray-50 */
-  --bg-secondary: #f3f4f6;           /* gray-100 */
-  --bg-card: #ffffff;                /* white */
-  --bg-muted: #f3f4f6;               /* gray-100 */
-  --bg-app: #f9fafb;                 /* gray-50 */
-  --bg-surface: #ffffff;             /* white */
-  --bg-surface-raised: #ffffff;      /* white cards */
-  --bg-surface-muted: #f3f4f6;       /* gray-100 */
-  --bg-surface-subtle: #f9fafb;      /* gray-50 */
-  --bg-overlay: rgba(15, 23, 42, 0.65); /* backdrop */
+  --bg-primary: #fafafa;
+  --bg-secondary: #f4f4f5;
+  --bg-card: #ffffff;
+  --bg-muted: #f4f4f5;
+  --bg-app: #fafafa;
+  --bg-surface: #ffffff;
+  --bg-surface-raised: #ffffff;
+  --bg-surface-muted: #f4f4f5;
+  --bg-surface-subtle: #fafafa;
+  --bg-overlay: rgba(9, 9, 11, 0.55);
 
-  /* =========================================
-     2. BORDERS & DIVIDERS
-     ========================================= */
-  --border-subtle: #f3f4f6;          /* gray-100 */
-  --border-default: #e5e7eb;         /* gray-200 */
-  --border-strong: #d1d5db;          /* gray-300 */
-  --border-focus: #3b82f6;           /* blue-500 */
+  /* Crisp 1px Borders */
+  --border-subtle: #f4f4f5;
+  --border-default: #e4e4e7;
+  --border-strong: #d4d4d8;
+  --border-focus: #2563eb;
 
-  /* =========================================
-     3. TEXT HIERARCHY
-     ========================================= */
-  --text-primary: #111827;           /* gray-900 */
-  --text-secondary: #4b5563;         /* gray-600 */
-  --text-muted: #6b7280;             /* gray-500 */
-  --text-disabled: #9ca3af;          /* gray-400 */
-  --text-inverse: #ffffff;           /* white */
+  /* High-Contrast Text Hierarchy (>= 4.5:1 on light surfaces) */
+  --text-primary: #18181b;
+  --text-secondary: #3f3f46;
+  --text-muted: #52525b;
+  --text-disabled: #71717a;
+  --text-inverse: #ffffff;
 
-  /* =========================================
-     4. SEMANTIC ROLES
-     ========================================= */
-  --role-professor: #2563eb;         /* blue-600 */
-  --role-professor-bg: #eff6ff;      /* blue-50 */
-  --role-professor-border: #bfdbfe;  /* blue-200 */
-  --role-professor-text: #1e3a8a;    /* blue-900 */
+  /* Semantic Roles */
+  --role-professor: #1d4ed8;
+  --role-professor-bg: #eff6ff;
+  --role-professor-border: #bfdbfe;
+  --role-professor-text: #1e3a8a;
 
-  --role-admin: #d97706;             /* amber-600 */
-  --role-admin-bg: #fffbeb;          /* amber-50 */
-  --role-admin-border: #fde68a;      /* amber-200 */
-  --role-admin-text: #78350f;        /* amber-900 */
+  --role-admin: #b45309;
+  --role-admin-bg: #fffbeb;
+  --role-admin-border: #fde68a;
+  --role-admin-text: #78350f;
 
-  --role-secretaria: #9333ea;        /* purple-600 */
-  --role-secretaria-bg: #faf5ff;     /* purple-50 */
-  --role-secretaria-border: #e9d5ff; /* purple-200 */
-  --role-secretaria-text: #581c87;   /* purple-900 */
+  --role-secretaria: #7e22ce;
+  --role-secretaria-bg: #faf5ff;
+  --role-secretaria-border: #e9d5ff;
+  --role-secretaria-text: #581c87;
 
-  --role-public: #4b5563;            /* gray-600 */
-  --role-public-bg: #f3f4f6;         /* gray-100 */
-  --role-public-border: #e5e7eb;     /* gray-200 */
-  --role-public-text: #1f2937;       /* gray-800 */
+  --role-public: #3f3f46;
+  --role-public-bg: #f4f4f5;
+  --role-public-border: #e4e4e7;
+  --role-public-text: #27272a;
 
-  /* =========================================
-     5. LABORATORIES
-     ========================================= */
-  --lab-labtec: #2563eb;             /* blue-600 */
+  /* Laboratory Tokens */
+  --lab-labtec: #2563eb;
   --lab-labtec-bg: #eff6ff;
   --lab-labtec-border: #bfdbfe;
-  --lab-labtec-text: #1d4ed8;
+  --lab-labtec-text: #1e40af;
 
-  --lab-manutec: #d97706;            /* amber-600 */
+  --lab-manutec: #d97706;
   --lab-manutec-bg: #fffbeb;
   --lab-manutec-border: #fde68a;
   --lab-manutec-text: #92400e;
 
-  --lab-robotica: #9333ea;           /* purple-600 */
+  --lab-robotica: #9333ea;
   --lab-robotica-bg: #faf5ff;
   --lab-robotica-border: #e9d5ff;
   --lab-robotica-text: #6b21a8;
 
-  --lab-biologia: #059669;           /* emerald-600 */
+  --lab-biologia: #059669;
   --lab-biologia-bg: #ecfdf5;
   --lab-biologia-border: #a7f3d0;
   --lab-biologia-text: #065f46;
 
-  /* =========================================
-     6. STATUS & FEEDBACK
-     ========================================= */
-  --status-success: #059669;         /* emerald-600 */
+  /* Status & Feedback */
+  --status-success: #047857;
   --status-success-bg: #ecfdf5;
   --status-success-border: #a7f3d0;
   --status-success-text: #065f46;
 
-  --status-danger: #dc2626;          /* red-600 */
+  --status-danger: #b91c1c;
   --status-danger-bg: #fef2f2;
   --status-danger-border: #fecaca;
   --status-danger-text: #991b1b;
 
-  --status-warning: #d97706;         /* amber-600 */
+  --status-warning: #b45309;
   --status-warning-bg: #fffbeb;
   --status-warning-border: #fde68a;
   --status-warning-text: #92400e;
 
-  --status-info: #4f46e5;            /* indigo-600 */
+  --status-info: #4338ca;
   --status-info-bg: #eef2ff;
   --status-info-border: #c7d2fe;
   --status-info-text: #3730a3;
 }
 
 .dark {
-  /* Legacy / Base variables */
-  --background: #030712;
-  --foreground: #f9fafb;
+  /* Cal.com-inspired Deep Charcoal Surfaces (WCAG AA contrast) */
+  --background: #0a0a0a;
+  --foreground: #fafafa;
 
-  /* =========================================
-     1. SURFACES & BACKGROUNDS (DARK)
-     ========================================= */
-  --bg-primary: #030712;             /* gray-950 */
-  --bg-secondary: #111827;           /* gray-900 */
-  --bg-card: #111827;                /* gray-900 */
-  --bg-muted: #1f2937;               /* gray-800 */
-  --bg-app: #030712;                 /* gray-950 */
-  --bg-surface: #111827;             /* gray-900 */
-  --bg-surface-raised: #1f2937;      /* gray-800 */
-  --bg-surface-muted: #1f2937;       /* gray-800 */
-  --bg-surface-subtle: #0f172a;      /* slate-900 / gray-900 */
-  --bg-overlay: rgba(3, 7, 18, 0.85);
+  --bg-primary: #0a0a0a;
+  --bg-secondary: #141414;
+  --bg-card: #141414;
+  --bg-muted: #1c1c1f;
+  --bg-app: #0a0a0a;
+  --bg-surface: #141414;
+  --bg-surface-raised: #1c1c1f;
+  --bg-surface-muted: #1c1c1f;
+  --bg-surface-subtle: #111113;
+  --bg-overlay: rgba(0, 0, 0, 0.8);
 
-  /* =========================================
-     2. BORDERS & DIVIDERS (DARK)
-     ========================================= */
-  --border-subtle: #111827;          /* gray-900 */
-  --border-default: #1f2937;         /* gray-800 */
-  --border-strong: #374151;          /* gray-700 */
-  --border-focus: #60a5fa;           /* blue-400 */
+  --border-subtle: #1c1c1f;
+  --border-default: #27272a;
+  --border-strong: #3f3f46;
+  --border-focus: #60a5fa;
 
-  /* =========================================
-     3. TEXT HIERARCHY (DARK)
-     ========================================= */
-  --text-primary: #f9fafb;           /* gray-50 */
-  --text-secondary: #d1d5db;         /* gray-300 */
-  --text-muted: #9ca3af;             /* gray-400 */
-  --text-disabled: #6b7280;          /* gray-500 */
-  --text-inverse: #111827;           /* gray-900 */
+  --text-primary: #fafafa;
+  --text-secondary: #d4d4d8;
+  --text-muted: #a1a1aa;
+  --text-disabled: #71717a;
+  --text-inverse: #09090b;
 
-  /* =========================================
-     4. SEMANTIC ROLES (DARK)
-     ========================================= */
-  --role-professor: #3b82f6;         /* blue-500 */
-  --role-professor-bg: rgba(30, 58, 138, 0.35); /* blue-950/60 */
-  --role-professor-border: #1e40af;  /* blue-800 */
-  --role-professor-text: #93c5fd;    /* blue-300 */
+  --role-professor: #60a5fa;
+  --role-professor-bg: rgba(30, 58, 138, 0.45);
+  --role-professor-border: #1e40af;
+  --role-professor-text: #bfdbfe;
 
-  --role-admin: #f59e0b;             /* amber-500 */
-  --role-admin-bg: rgba(120, 53, 15, 0.35); /* amber-950/60 */
-  --role-admin-border: #92400e;      /* amber-800 */
-  --role-admin-text: #fcd34d;        /* amber-300 */
+  --role-admin: #fbbf24;
+  --role-admin-bg: rgba(120, 53, 15, 0.45);
+  --role-admin-border: #92400e;
+  --role-admin-text: #fde68a;
 
-  --role-secretaria: #a855f7;        /* purple-500 */
-  --role-secretaria-bg: rgba(88, 28, 135, 0.35); /* purple-950/60 */
-  --role-secretaria-border: #6b21a8; /* purple-800 */
-  --role-secretaria-text: #d8b4fe;   /* purple-300 */
+  --role-secretaria: #c084fc;
+  --role-secretaria-bg: rgba(88, 28, 135, 0.45);
+  --role-secretaria-border: #6b21a8;
+  --role-secretaria-text: #e9d5ff;
 
-  --role-public: #9ca3af;            /* gray-400 */
-  --role-public-bg: rgba(31, 41, 55, 0.5); /* gray-800/50 */
-  --role-public-border: #374151;     /* gray-700 */
-  --role-public-text: #e5e7eb;       /* gray-200 */
+  --role-public: #a1a1aa;
+  --role-public-bg: rgba(39, 39, 42, 0.65);
+  --role-public-border: #3f3f46;
+  --role-public-text: #e4e4e7;
 
-  /* =========================================
-     5. LABORATORIES (DARK)
-     ========================================= */
-  --lab-labtec: #3b82f6;
+  --lab-labtec: #60a5fa;
   --lab-labtec-bg: rgba(30, 58, 138, 0.4);
   --lab-labtec-border: #1e40af;
-  --lab-labtec-text: #93c5fd;
+  --lab-labtec-text: #bfdbfe;
 
-  --lab-manutec: #f59e0b;
+  --lab-manutec: #fbbf24;
   --lab-manutec-bg: rgba(120, 53, 15, 0.4);
   --lab-manutec-border: #92400e;
-  --lab-manutec-text: #fcd34d;
+  --lab-manutec-text: #fde68a;
 
-  --lab-robotica: #a855f7;
+  --lab-robotica: #c084fc;
   --lab-robotica-bg: rgba(88, 28, 135, 0.4);
   --lab-robotica-border: #6b21a8;
-  --lab-robotica-text: #d8b4fe;
+  --lab-robotica-text: #e9d5ff;
 
-  --lab-biologia: #10b981;
+  --lab-biologia: #34d399;
   --lab-biologia-bg: rgba(6, 95, 70, 0.4);
   --lab-biologia-border: #065f46;
-  --lab-biologia-text: #6ee7b7;
+  --lab-biologia-text: #a7f3d0;
 
-  /* =========================================
-     6. STATUS & FEEDBACK (DARK)
-     ========================================= */
-  --status-success: #10b981;
-  --status-success-bg: rgba(6, 95, 70, 0.4);
+  --status-success: #34d399;
+  --status-success-bg: rgba(6, 95, 70, 0.45);
   --status-success-border: #065f46;
-  --status-success-text: #6ee7b7;
+  --status-success-text: #a7f3d0;
 
-  --status-danger: #ef4444;
-  --status-danger-bg: rgba(153, 27, 27, 0.35);
-  --status-danger-border: rgba(185, 28, 28, 0.6);
-  --status-danger-text: #fca5a5;
+  --status-danger: #f87171;
+  --status-danger-bg: rgba(127, 29, 29, 0.45);
+  --status-danger-border: rgba(185, 28, 28, 0.65);
+  --status-danger-text: #fecaca;
 
-  --status-warning: #f59e0b;
-  --status-warning-bg: rgba(120, 53, 15, 0.4);
+  --status-warning: #fbbf24;
+  --status-warning-bg: rgba(120, 53, 15, 0.45);
   --status-warning-border: #92400e;
-  --status-warning-text: #fcd34d;
+  --status-warning-text: #fde68a;
 
-  --status-info: #6366f1;
-  --status-info-bg: rgba(55, 48, 163, 0.4);
+  --status-info: #818cf8;
+  --status-info-bg: rgba(55, 48, 163, 0.45);
   --status-info-border: #3730a3;
-  --status-info-text: #a5b4fc;
+  --status-info-text: #c7d2fe;
 }
 
 @theme inline {
@@ -258,16 +227,18 @@ body {
   transition: background-color 0.2s ease, color 0.2s ease;
 }
 
-/* =========================================
-   ANIMATIONS
-   ========================================= */
+:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+}
+
 @keyframes fadeIn {
   from { opacity: 0; }
   to { opacity: 1; }
 }
 
 @keyframes fadeInUp {
-  from { opacity: 0; transform: translateY(12px); }
+  from { opacity: 0; transform: translateY(10px); }
   to { opacity: 1; transform: translateY(0); }
 }
 
@@ -277,7 +248,7 @@ body {
 }
 
 @keyframes tour-fade-in-up {
-  from { opacity: 0; transform: translateY(14px); }
+  from { opacity: 0; transform: translateY(12px); }
   to { opacity: 1; transform: translateY(0); }
 }
 
@@ -297,9 +268,6 @@ body {
   animation: tour-fade-in-up 0.3s ease-out;
 }
 
-/* =========================================
-   SCROLLBAR UTILITIES
-   ========================================= */
 .hide-scrollbar::-webkit-scrollbar,
 .no-scrollbar::-webkit-scrollbar {
   display: none;

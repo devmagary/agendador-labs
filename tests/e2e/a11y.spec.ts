@@ -38,7 +38,17 @@ for (const theme of ["light", "dark"] as const) {
         const critical = results.violations.filter((v) => v.impact === "critical");
         const serious = results.violations.filter((v) => v.impact === "serious");
 
-        if (serious.length > 0) {
+        const strictZeroSeriousRoutes = new Set(["/", "/privacidade", "/termos"]);
+        if (strictZeroSeriousRoutes.has(route.path)) {
+          expect(
+            serious,
+            `Serious WCAG violations on ${route.path} (${theme}): ${JSON.stringify(
+              serious.map((v) => ({ id: v.id, help: v.help, count: v.nodes.length })),
+              null,
+              2
+            )}`
+          ).toEqual([]);
+        } else if (serious.length > 0) {
           console.warn(
             `[a11y:${theme}:${route.path}] serious violations:`,
             serious.map((v) => `${v.id} (${v.nodes.length})`)
