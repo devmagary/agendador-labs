@@ -6,6 +6,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useMemo } from "react";
 import { auth, db } from "@/lib/firebase";
+import { signOut } from "firebase/auth";
 import { blockWriteIfStaging } from "@/lib/staging-guard";
 import { collection, query, onSnapshot, setDoc, updateDoc, doc, deleteDoc, writeBatch, serverTimestamp, addDoc } from "firebase/firestore";
 import { 
@@ -33,7 +34,7 @@ import {
   HardHat,
   RefreshCw,
 } from "lucide-react";
-import { Header } from "@/components/Header";
+import { AppShell } from "@/components/AppShell";
 import { RoleBadge } from "@/components/RoleBadge";
 import { generateUsernameFromName, normalizeForComparison } from "@/lib/username-utils";
 import { isValidEmailFormat, normalizeEmail } from "@/lib/google-access-policy";
@@ -878,117 +879,130 @@ export default function AdminPage() {
     );
   }, [registeredUsers, userSearch]);
 
-  if (loading || !user || user.role !== 'admin') return null;
+  const handleLogout = async () => {
+    await signOut(auth);
+    router.push("/");
+  };
+
+  if (loading || !user || user.role !== "admin") return null;
 
   return (
-    <div className="min-h-screen bg-gray-50 dark:bg-gray-950 pb-20 transition-colors">
-      <Header
-        currentRoute="/admin"
-        title="Painel do Coordenador"
-        subtitle="Gestão & Regras"
-        user={user}
-        showBack
-        backHref="/dashboard"
-      />
-
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 space-y-8">
-        
+    <AppShell
+      currentRoute="/admin"
+      title="Painel do Coordenador"
+      subtitle="Regras de cota, integração SIGEduc e permissões"
+      user={user}
+      onLogout={handleLogout}
+    >
+      <div className="space-y-6">
         {/* GLOBAL SYSTEM SETTINGS CARD */}
-        <section className="bg-white dark:bg-gray-900 rounded-3xl shadow-sm border border-gray-200/80 dark:border-gray-800 overflow-hidden transition-colors">
-          <div className="bg-gradient-to-r from-amber-500/10 via-amber-500/5 to-transparent dark:from-amber-950/40 dark:via-amber-950/20 dark:to-transparent p-6 sm:p-8 border-b border-gray-100 dark:border-gray-800">
+        <section className="bg-bg-surface rounded-2xl border border-border-default overflow-hidden transition-colors">
+          <div className="p-5 sm:p-6 border-b border-border-default">
             <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-6">
               <div className="space-y-3 max-w-2xl flex-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-100 dark:bg-amber-950/90 text-amber-900 dark:text-amber-300 border border-amber-200 dark:border-amber-700">
-                    <SlidersHorizontal className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400" /> Configuração Geral do Sistema
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-amber-100 dark:bg-amber-950/90 text-amber-900 dark:text-amber-200 border border-amber-300 dark:border-amber-700">
+                    <SlidersHorizontal className="w-3.5 h-3.5" /> Configuração Geral do Sistema
                   </span>
-                  <span className="text-xs text-gray-600 dark:text-gray-300 font-medium">
+                  <span className="text-xs text-text-secondary font-medium">
                     Ativo agora:{" "}
-                    <strong className="text-gray-900 dark:text-white font-bold">
+                    <strong className="text-text-primary font-semibold">
                       {savedUsePerLabQuota
                         ? `Cotas Isoladas (LabTec: ${savedLabQuotas.LabTec}, Manutec: ${savedLabQuotas.Manutec}, Robótica: ${savedLabQuotas.Robotica}, Biologia: ${savedLabQuotas.Biologia}, Nutrição: ${savedLabQuotas.Nutricao}, Segurança: ${savedLabQuotas.SegurancaTrabalho} aulas/sem)`
                         : `${savedWeeklyQuota} aulas/semana (Global)`}
                     </strong>
                   </span>
                 </div>
-                <h2 className="text-lg font-bold text-gray-900 dark:text-white tracking-tight">
+                <h2 className="text-lg font-semibold text-text-primary tracking-tight">
                   Limite e Regras de Agendamento por Professor
                 </h2>
-                <p className="text-sm text-gray-600 dark:text-gray-300 leading-relaxed">
-                  Controle a quantidade máxima de aulas que cada professor poderá reservar semanalmente (de segunda a domingo). Ao salvar, as alterações são aplicadas instantaneamente em tempo real para todos os professores e secretaria.
+                <p className="text-sm text-text-secondary leading-relaxed">
+                  Controle a quantidade máxima de aulas que cada professor poderá reservar semanalmente (de segunda a domingo). Ao salvar, as alterações são aplicadas em tempo real.
                 </p>
 
                 {/* OPTION 1: PER-LAB QUOTA TOGGLE */}
-                <div className="border-t border-gray-100 dark:border-gray-800 pt-4 mt-4 space-y-2">
-                  <h3 className="text-sm font-bold text-gray-900 dark:text-white">
+                <div className="border-t border-border-default pt-4 mt-4 space-y-1.5">
+                  <h3 className="text-sm font-semibold text-text-primary">
                     Modo de Contabilização das Cotas
                   </h3>
-                  <label className="flex items-center gap-2.5 text-xs font-bold text-gray-700 dark:text-gray-200 cursor-pointer">
+                  <label
+                    htmlFor="admin-per-lab-toggle"
+                    className="flex items-center gap-2.5 text-xs font-semibold text-text-primary cursor-pointer min-h-[36px]"
+                  >
                     <input
+                      id="admin-per-lab-toggle"
                       type="checkbox"
                       checked={usePerLabQuotaInput}
                       onChange={(e) => setUsePerLabQuotaInput(e.target.checked)}
-                      className="w-4 h-4 text-amber-600 rounded focus:ring-amber-500 border-gray-300 dark:border-gray-600 cursor-pointer"
+                      className="w-4 h-4 rounded cursor-pointer"
                     />
                     <span>Ativar cotas semanais isoladas por laboratório</span>
                   </label>
-                  <p className="text-[11px] text-gray-500 dark:text-gray-400 leading-relaxed">
+                  <p className="text-xs text-text-secondary leading-relaxed">
                     {usePerLabQuotaInput
-                      ? "✅ Cotas Isoladas Ativas: Cada laboratório possui um limite semanal próprio. Agendar uma aula no LabTec consumirá apenas a cota do LabTec, sem diminuir o saldo do Manutec ou da Robótica."
-                      : "ℹ️ Cota Global Unificada: A cota semanal é compartilhada entre todos os laboratórios somados."}
+                      ? "Cotas Isoladas Ativas: cada laboratório possui um limite semanal próprio."
+                      : "Cota Global Unificada: a cota semanal é compartilhada entre todos os laboratórios."}
                   </p>
                 </div>
 
                 {/* OPTION 2: CALENDAR WEEKENDS */}
-                <div className="border-t border-gray-100 dark:border-gray-800 pt-4 mt-4 space-y-2">
-                  <h3 className="text-sm font-bold text-gray-900 dark:text-white">
+                <div className="border-t border-border-default pt-4 mt-4 space-y-1.5">
+                  <h3 className="text-sm font-semibold text-text-primary">
                     Visualização do Calendário
                   </h3>
-                  <label className="flex items-center gap-2.5 text-xs font-bold text-gray-700 dark:text-gray-200 cursor-pointer">
+                  <label
+                    htmlFor="admin-hide-weekends-toggle"
+                    className="flex items-center gap-2.5 text-xs font-semibold text-text-primary cursor-pointer min-h-[36px]"
+                  >
                     <input
+                      id="admin-hide-weekends-toggle"
                       type="checkbox"
                       checked={hideWeekendsInput}
                       onChange={(e) => setHideWeekendsInput(e.target.checked)}
-                      className="w-4 h-4 text-amber-600 rounded focus:ring-amber-500 border-gray-300 dark:border-gray-600 cursor-pointer"
+                      className="w-4 h-4 rounded cursor-pointer"
                     />
                     <span>Ocultar sábados e domingos das visualizações</span>
                   </label>
-                  <p className="text-[11px] text-gray-500 dark:text-gray-400">
-                    Ao marcar esta opção, os sábados e domingos serão removidos das grades do calendário mensal (no painel do professor e no painel público), otimizando o espaço da tela em dispositivos móveis.
+                  <p className="text-xs text-text-secondary">
+                    Remove sábados e domingos das grades mensais no painel do professor e no calendário público.
                   </p>
                 </div>
 
                 {/* OPTION 3: SECRETARY OVERRIDE */}
-                <div className="border-t border-gray-100 dark:border-gray-800 pt-4 mt-4 space-y-2">
-                  <h3 className="text-sm font-bold text-gray-900 dark:text-white">
+                <div className="border-t border-border-default pt-4 mt-4 space-y-1.5">
+                  <h3 className="text-sm font-semibold text-text-primary">
                     Autorização da Secretaria
                   </h3>
-                  <label className="flex items-center gap-2.5 text-xs font-bold text-gray-700 dark:text-gray-200 cursor-pointer">
+                  <label
+                    htmlFor="admin-secretary-override-toggle"
+                    className="flex items-center gap-2.5 text-xs font-semibold text-text-primary cursor-pointer min-h-[36px]"
+                  >
                     <input
+                      id="admin-secretary-override-toggle"
                       type="checkbox"
                       checked={secretaryOverrideInput}
                       onChange={(e) => setSecretaryOverrideInput(e.target.checked)}
-                      className="w-4 h-4 text-amber-600 rounded focus:ring-amber-500 border-gray-300 dark:border-gray-600 cursor-pointer"
+                      className="w-4 h-4 rounded cursor-pointer"
                     />
                     <span>Permitir que a secretaria ultrapasse a cota dos professores</span>
                   </label>
-                  <p className="text-[11px] text-gray-500 dark:text-gray-400">
-                    Ao ativar, a secretaria poderá liberar reservas acima do limite semanal de qualquer professor usando a opção &quot;Autorização Especial da Secretaria&quot;. Ao desativar, o limite da cota será obrigatório também para a secretaria.
+                  <p className="text-xs text-text-secondary">
+                    Ao desativar, o limite semanal passa a valer também para agendamentos feitos pela secretaria.
                   </p>
                 </div>
               </div>
 
               {/* QUOTA CONTROLLER CONTAINER */}
-              <div className="bg-white dark:bg-gray-800 p-5 sm:p-6 rounded-2xl border border-gray-200 dark:border-gray-700 shadow-sm flex flex-col gap-5 min-w-[300px] lg:max-w-[380px] w-full">
+              <div className="bg-bg-secondary/60 p-5 rounded-2xl border border-border-default flex flex-col gap-5 min-w-[280px] lg:max-w-[380px] w-full">
                 
                 {/* 1. SE COTA ISOLADA POR LAB ESTIVER ATIVA */}
                 {usePerLabQuotaInput ? (
                   <div className="space-y-4">
-                    <div className="border-b border-gray-100 dark:border-gray-700 pb-2">
-                      <span className="text-xs font-bold text-amber-600 dark:text-amber-400 uppercase tracking-wider block">
+                    <div className="border-b border-border-default pb-2">
+                      <span className="text-xs font-semibold text-text-primary uppercase tracking-wider block">
                         Cotas Isoladas por Laboratório
                       </span>
-                      <p className="text-[11px] text-gray-500 dark:text-gray-400">
+                      <p className="text-xs text-text-secondary">
                         Defina o limite semanal individual para cada espaço:
                       </p>
                     </div>
@@ -1290,46 +1304,52 @@ export default function AdminPage() {
                 ) : (
                   /* 2. SE COTA GLOBAL UNIFICADA ESTIVER ATIVA */
                   <div className="flex flex-col items-center gap-4">
-                    <span className="text-xs font-bold text-gray-600 dark:text-gray-300 uppercase tracking-wider">Cota Semanal Global</span>
-                    
+                    <span className="text-xs font-semibold text-text-secondary uppercase tracking-wider">
+                      Cota Semanal Global
+                    </span>
+
                     <div className="flex items-center gap-3">
                       <button
                         type="button"
                         onClick={() => setWeeklyQuotaInput((prev) => Math.max(1, prev - 1))}
-                        className="w-10 h-10 rounded-xl bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 text-gray-800 dark:text-gray-100 font-bold text-lg flex items-center justify-center transition-colors shadow-sm"
+                        className="min-w-[44px] min-h-[44px] rounded-xl bg-bg-surface hover:bg-bg-secondary border border-border-default text-text-primary font-bold text-lg flex items-center justify-center transition-colors cursor-pointer"
                         title="Diminuir cota"
+                        aria-label="Diminuir cota semanal"
                       >
                         -
                       </button>
 
                       <div className="text-center px-4">
-                        <div className="text-3xl font-black text-amber-600 dark:text-amber-400 tracking-tight">
+                        <div className="text-3xl font-bold text-text-primary tracking-tight">
                           {weeklyQuotaInput}
                         </div>
-                        <span className="text-[11px] font-semibold text-gray-400 dark:text-gray-400 uppercase tracking-wider">aulas/sem</span>
+                        <span className="text-xs font-semibold text-text-secondary uppercase tracking-wider">
+                          aulas/sem
+                        </span>
                       </div>
 
                       <button
                         type="button"
                         onClick={() => setWeeklyQuotaInput((prev) => Math.min(30, prev + 1))}
-                        className="w-10 h-10 rounded-xl bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 text-gray-800 dark:text-gray-100 font-bold text-lg flex items-center justify-center transition-colors shadow-sm"
+                        className="min-w-[44px] min-h-[44px] rounded-xl bg-bg-surface hover:bg-bg-secondary border border-border-default text-text-primary font-bold text-lg flex items-center justify-center transition-colors cursor-pointer"
                         title="Aumentar cota"
+                        aria-label="Aumentar cota semanal"
                       >
                         +
                       </button>
                     </div>
 
                     {/* QUICK PRESETS */}
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex flex-wrap items-center justify-center gap-1.5">
                       {[2, 4, 6, 8, 10].map((num) => (
                         <button
                           key={num}
                           type="button"
                           onClick={() => setWeeklyQuotaInput(num)}
-                          className={`px-2 py-1 text-xs font-bold rounded-md transition-all ${
+                          className={`min-h-[36px] px-2.5 py-1 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
                             weeklyQuotaInput === num
-                              ? "bg-amber-600 text-white shadow-xs"
-                              : "bg-gray-50 dark:bg-gray-700 text-gray-600 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-600 border border-gray-200 dark:border-gray-600"
+                              ? "bg-text-primary text-text-inverse"
+                              : "bg-bg-surface text-text-primary hover:bg-bg-secondary border border-border-default"
                           }`}
                         >
                           {num} {num === 1 ? "aula" : "aulas"}
@@ -1344,17 +1364,18 @@ export default function AdminPage() {
                   type="button"
                   onClick={() => handleSaveSettings()}
                   disabled={isSavingSettings || !isSettingsDirty}
-                  className={`w-full py-2.5 px-4 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 shadow-sm ${
+                  className={`w-full min-h-[44px] py-2.5 px-4 rounded-xl text-xs font-semibold transition-colors flex items-center justify-center gap-2 ${
                     !isSettingsDirty
-                      ? "bg-gray-100 dark:bg-gray-700 text-gray-400 dark:text-gray-400 cursor-not-allowed border border-gray-200 dark:border-gray-600"
-                      : "bg-amber-600 hover:bg-amber-700 active:scale-[0.98] text-white shadow-amber-600/20 shadow-md cursor-pointer"
+                      ? "bg-bg-surface text-text-secondary cursor-not-allowed border border-border-default"
+                      : "bg-text-primary hover:opacity-90 text-text-inverse cursor-pointer"
                   }`}
                 >
                   {isSavingSettings ? (
-                    <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                    <div className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin" />
                   ) : !isSettingsDirty ? (
                     <>
-                      <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400" /> Configurações em Vigor
+                      <Check className="w-4 h-4 text-emerald-700 dark:text-emerald-300" />{" "}
+                      Configurações em Vigor
                     </>
                   ) : (
                     <>
@@ -1364,8 +1385,9 @@ export default function AdminPage() {
                 </button>
 
                 {settingsMsg && (
-                  <div className="w-full text-center py-1 px-2 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 rounded-lg text-xs font-medium animate-fade-in flex items-center justify-center gap-1.5">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" /> {settingsMsg}
+                  <div className="w-full text-center py-2 px-3 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-700 dark:text-emerald-300 shrink-0" />{" "}
+                    {settingsMsg}
                   </div>
                 )}
               </div>
@@ -1374,41 +1396,48 @@ export default function AdminPage() {
         </section>
 
         {/* INDIVIDUAL CUSTOM QUOTAS CARD */}
-        <section className="bg-white dark:bg-gray-900 rounded-3xl shadow-sm border border-gray-200/80 dark:border-gray-800 overflow-hidden transition-colors">
-          <div className="bg-gradient-to-r from-indigo-500/10 via-indigo-500/5 to-transparent dark:from-indigo-950/40 dark:via-indigo-950/20 dark:to-transparent p-6 sm:p-8 border-b border-gray-100 dark:border-gray-800">
+        <section className="bg-bg-surface rounded-2xl border border-border-default overflow-hidden transition-colors">
+          <div className="p-5 sm:p-6 border-b border-border-default">
             <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-6">
               <div className="space-y-3 max-w-2xl flex-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-indigo-100 dark:bg-indigo-950/90 text-indigo-900 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-700">
-                    <Star className="w-3.5 h-3.5 text-indigo-700 dark:text-indigo-400" /> Cotas Individuais por Professor
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-indigo-100 dark:bg-indigo-950/90 text-indigo-900 dark:text-indigo-200 border border-indigo-200 dark:border-indigo-700">
+                    <Star className="w-3.5 h-3.5" /> Cotas Individuais por Professor
                   </span>
-                  <span className="text-xs text-gray-600 dark:text-gray-300 font-medium">
-                    Exceções ativas: <strong className="text-indigo-600 dark:text-indigo-400 font-bold">{customQuotasList.length} professores</strong>
+                  <span className="text-xs text-text-secondary font-medium">
+                    Exceções ativas:{" "}
+                    <strong className="text-text-primary font-semibold">
+                      {customQuotasList.length} professores
+                    </strong>
                   </span>
                 </div>
-                <h2 className="text-lg font-bold text-gray-900 dark:text-white tracking-tight">
+                <h2 className="text-lg font-semibold text-text-primary tracking-tight">
                   Definir Limites Personalizados para Professores Específicos
                 </h2>
-                <p className="text-sm text-gray-600 dark:text-gray-300 leading-relaxed">
-                  Defina regras de cota diferenciadas para professores de turmas especiais, projetos ou contraturnos. Professores sem cota individual continuam seguindo a Cota Padrão da escola.
+                <p className="text-sm text-text-secondary leading-relaxed">
+                  Defina regras diferenciadas para professores de projetos ou contraturnos. Os demais seguem a cota padrão.
                 </p>
 
                 {/* PROFESSOR SELECTOR INPUT */}
-                <div className="border-t border-gray-100 dark:border-gray-800 pt-4 mt-4 space-y-2">
-                  <label className="text-xs font-bold text-gray-800 dark:text-gray-200 flex items-center gap-2">
-                    <UserCheck className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+                <div className="border-t border-border-default pt-4 mt-4 space-y-2">
+                  <label
+                    htmlFor="admin-custom-prof-input"
+                    className="text-xs font-semibold text-text-primary flex items-center gap-2"
+                  >
+                    <UserCheck className="w-4 h-4 text-text-primary" />
                     <span>Selecione ou busque o professor:</span>
                   </label>
 
                   <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
                     <div className="relative flex-1">
                       <input
+                        id="admin-custom-prof-input"
                         type="text"
                         list="all-professors-list"
                         value={targetCustomProfName}
                         onChange={(e) => handleSelectProfForCustomQuota(e.target.value)}
                         placeholder="Digite ou selecione o nome do professor..."
-                        className="w-full px-4 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white text-xs font-bold focus:ring-2 focus:ring-indigo-500 outline-none"
+                        className="w-full min-h-[44px] px-4 py-2.5 rounded-xl border border-border-default bg-bg-surface text-text-primary placeholder:text-text-muted text-xs font-semibold focus:border-border-focus outline-none"
                       />
                       <datalist id="all-professors-list">
                         {allProfessorsList.map((prof) => (
@@ -1418,8 +1447,8 @@ export default function AdminPage() {
                     </div>
 
                     {existingCustomQuotaForSelected && (
-                      <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-bold bg-amber-100 dark:bg-amber-950/80 text-amber-900 dark:text-amber-300 border border-amber-200 dark:border-amber-800 shrink-0">
-                        <Star className="w-3.5 h-3.5 text-amber-600 fill-amber-500" /> Cota Personalizada Ativa
+                      <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold bg-amber-100 dark:bg-amber-950/80 text-amber-900 dark:text-amber-200 border border-amber-300 dark:border-amber-700 shrink-0">
+                        <Star className="w-3.5 h-3.5" /> Cota Personalizada Ativa
                       </span>
                     )}
                   </div>
@@ -1427,15 +1456,14 @@ export default function AdminPage() {
               </div>
 
               {/* CUSTOM QUOTA FORM CONTROLLER */}
-              <div className="bg-white dark:bg-gray-800 p-5 sm:p-6 rounded-2xl border border-gray-200 dark:border-gray-700 shadow-sm flex flex-col gap-5 min-w-[300px] lg:max-w-[380px] w-full">
-                
+              <div className="bg-bg-secondary/60 p-5 rounded-2xl border border-border-default flex flex-col gap-5 min-w-[280px] lg:max-w-[380px] w-full">
                 {targetCustomProfName.trim() ? (
                   <>
-                    <div className="border-b border-gray-100 dark:border-gray-700 pb-2">
-                      <span className="text-xs font-bold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider block">
+                    <div className="border-b border-border-default pb-2">
+                      <span className="text-xs font-semibold text-text-primary uppercase tracking-wider block">
                         Cota de {targetCustomProfName}
                       </span>
-                      <p className="text-[11px] text-gray-500 dark:text-gray-400">
+                      <p className="text-xs text-text-secondary">
                         {usePerLabQuotaInput
                           ? "Modo atual: Cotas Isoladas por Laboratório"
                           : "Modo atual: Cota Semanal Global"}
@@ -1604,25 +1632,31 @@ export default function AdminPage() {
                     ) : (
                       /* GLOBAL INPUT FOR SPECIFIC PROFESSOR */
                       <div className="flex flex-col items-center gap-3 py-2">
-                        <span className="text-xs font-bold text-gray-600 dark:text-gray-300 uppercase tracking-wider">Cota Semanal Individual</span>
+                        <span className="text-xs font-semibold text-text-secondary uppercase tracking-wider">
+                          Cota Semanal Individual
+                        </span>
                         <div className="flex items-center gap-3">
                           <button
                             type="button"
-                            onClick={() => setCustomWeeklyQuotaInput(prev => Math.max(1, prev - 1))}
-                            className="w-9 h-9 rounded-xl bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 font-bold text-base flex items-center justify-center text-gray-800 dark:text-gray-100 transition-colors"
+                            onClick={() => setCustomWeeklyQuotaInput((prev) => Math.max(1, prev - 1))}
+                            aria-label="Diminuir cota individual"
+                            className="min-w-[44px] min-h-[44px] rounded-xl bg-bg-surface hover:bg-bg-secondary border border-border-default font-bold text-base flex items-center justify-center text-text-primary transition-colors cursor-pointer"
                           >
                             -
                           </button>
                           <div className="text-center px-3">
-                            <div className="text-2xl font-black text-indigo-600 dark:text-indigo-400">
+                            <div className="text-2xl font-bold text-text-primary">
                               {customWeeklyQuotaInput}
                             </div>
-                            <span className="text-[10px] font-bold text-gray-400">aulas/sem</span>
+                            <span className="text-xs font-medium text-text-secondary">
+                              aulas/sem
+                            </span>
                           </div>
                           <button
                             type="button"
-                            onClick={() => setCustomWeeklyQuotaInput(prev => Math.min(30, prev + 1))}
-                            className="w-9 h-9 rounded-xl bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 font-bold text-base flex items-center justify-center text-gray-800 dark:text-gray-100 transition-colors"
+                            onClick={() => setCustomWeeklyQuotaInput((prev) => Math.min(30, prev + 1))}
+                            aria-label="Aumentar cota individual"
+                            className="min-w-[44px] min-h-[44px] rounded-xl bg-bg-surface hover:bg-bg-secondary border border-border-default font-bold text-base flex items-center justify-center text-text-primary transition-colors cursor-pointer"
                           >
                             +
                           </button>
@@ -1630,15 +1664,15 @@ export default function AdminPage() {
                       </div>
                     )}
 
-                    <div className="space-y-2 pt-2 border-t border-gray-100 dark:border-gray-700">
+                    <div className="space-y-2 pt-2 border-t border-border-default">
                       <button
                         type="button"
                         onClick={() => handleSaveCustomQuota()}
                         disabled={isSavingCustomQuota}
-                        className="w-full py-2.5 px-4 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white shadow-md shadow-indigo-600/20 active:scale-[0.98] cursor-pointer"
+                        className="w-full min-h-[44px] py-2.5 px-4 rounded-xl text-xs font-semibold transition-opacity flex items-center justify-center gap-2 bg-text-primary hover:opacity-90 text-text-inverse cursor-pointer"
                       >
                         {isSavingCustomQuota ? (
-                          <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                          <div className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin" />
                         ) : (
                           <>
                             <Save className="w-4 h-4" /> Salvar Cota de {targetCustomProfName}
@@ -1649,8 +1683,13 @@ export default function AdminPage() {
                       {existingCustomQuotaForSelected && (
                         <button
                           type="button"
-                          onClick={() => handleRemoveCustomQuota(existingCustomQuotaForSelected.id, existingCustomQuotaForSelected.professorName)}
-                          className="w-full py-2 px-4 rounded-xl text-xs font-bold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 border border-red-200 dark:border-red-900/50 flex items-center justify-center gap-1.5 transition-colors"
+                          onClick={() =>
+                            handleRemoveCustomQuota(
+                              existingCustomQuotaForSelected.id,
+                              existingCustomQuotaForSelected.professorName
+                            )
+                          }
+                          className="w-full min-h-[40px] py-2 px-4 rounded-xl text-xs font-semibold text-red-800 dark:text-red-200 hover:bg-red-50 dark:hover:bg-red-950/40 border border-red-200 dark:border-red-800 flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                         >
                           <RotateCcw className="w-3.5 h-3.5" /> Restaurar Cota Padrão
                         </button>
@@ -1658,22 +1697,23 @@ export default function AdminPage() {
                     </div>
                   </>
                 ) : (
-                  <div className="text-center py-8 space-y-2">
-                    <div className="w-12 h-12 rounded-2xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center mx-auto border border-indigo-100 dark:border-indigo-800">
-                      <UserCheck className="w-6 h-6" />
+                  <div className="text-center py-6 space-y-2">
+                    <div className="w-11 h-11 rounded-xl bg-bg-surface text-text-primary flex items-center justify-center mx-auto border border-border-default">
+                      <UserCheck className="w-5 h-5" />
                     </div>
-                    <p className="text-xs font-bold text-gray-700 dark:text-gray-200">
+                    <p className="text-xs font-semibold text-text-primary">
                       Nenhum professor selecionado
                     </p>
-                    <p className="text-[11px] text-gray-500 dark:text-gray-400 leading-relaxed max-w-[240px] mx-auto">
-                      Busque um professor no campo ao lado ou clique em &quot;Editar&quot; na lista de exceções abaixo.
+                    <p className="text-xs text-text-secondary leading-relaxed max-w-[240px] mx-auto">
+                      Busque um professor ao lado ou clique em &quot;Editar&quot; na lista abaixo.
                     </p>
                   </div>
                 )}
 
                 {customQuotaMsg && (
-                  <div className="w-full text-center py-1 px-2 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 rounded-lg text-xs font-medium animate-fade-in flex items-center justify-center gap-1.5">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" /> {customQuotaMsg}
+                  <div className="w-full text-center py-2 px-3 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-700 dark:text-emerald-300 shrink-0" />{" "}
+                    {customQuotaMsg}
                   </div>
                 )}
               </div>
@@ -1681,16 +1721,15 @@ export default function AdminPage() {
 
             {/* TABLE OF ACTIVE CUSTOM QUOTAS */}
             {customQuotasList.length > 0 && (
-              <div className="mt-8 pt-6 border-t border-gray-100 dark:border-gray-800 space-y-4">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-bold text-gray-900 dark:text-white flex items-center gap-2">
-                    <Star className="w-4 h-4 text-amber-500 fill-amber-400" /> Professores com Cotas Personalizadas Ativas ({customQuotasList.length})
-                  </h3>
-                </div>
+              <div className="mt-6 pt-5 border-t border-border-default space-y-3">
+                <h3 className="text-sm font-semibold text-text-primary flex items-center gap-2">
+                  <Star className="w-4 h-4 text-amber-600 dark:text-amber-300" /> Professores com
+                  Cotas Personalizadas Ativas ({customQuotasList.length})
+                </h3>
 
-                <div className="overflow-x-auto rounded-2xl border border-gray-200 dark:border-gray-800">
+                <div className="overflow-x-auto rounded-xl border border-border-default">
                   <table className="w-full text-left text-xs">
-                    <thead className="bg-gray-50 dark:bg-gray-800/80 text-gray-500 dark:text-gray-400 uppercase font-bold text-[10px] tracking-wider border-b border-gray-200 dark:border-gray-800">
+                    <thead className="bg-bg-secondary text-text-secondary uppercase font-semibold text-xs tracking-wider border-b border-border-default">
                       <tr>
                         <th className="px-4 py-3">Professor</th>
                         <th className="px-4 py-3">Cota Configurada</th>
@@ -1698,31 +1737,34 @@ export default function AdminPage() {
                         <th className="px-4 py-3 text-right">Ações</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-gray-100 dark:divide-gray-800 bg-white dark:bg-gray-900">
+                    <tbody className="divide-y divide-border-default bg-bg-surface">
                       {customQuotasList.map((cq) => (
-                        <tr key={cq.id} className="hover:bg-gray-50/80 dark:hover:bg-gray-800/50 transition-colors">
-                          <td className="px-4 py-3 font-bold text-gray-900 dark:text-white">
+                        <tr
+                          key={cq.id}
+                          className="hover:bg-bg-secondary/50 transition-colors"
+                        >
+                          <td className="px-4 py-3 font-semibold text-text-primary">
                             {cq.professorName}
                           </td>
-                          <td className="px-4 py-3 font-semibold text-indigo-600 dark:text-indigo-400">
+                          <td className="px-4 py-3 font-semibold text-text-primary">
                             {cq.quotaPerLab && usePerLabQuotaInput ? (
                               <span className="flex flex-wrap items-center gap-1.5">
-                                <span className="px-2 py-0.5 rounded bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300 font-bold">
+                                <span className="px-2 py-0.5 rounded bg-blue-50 dark:bg-blue-950 text-blue-800 dark:text-blue-200 font-semibold">
                                   LabTec: {cq.quotaPerLab.LabTec ?? 2}
                                 </span>
-                                <span className="px-2 py-0.5 rounded bg-amber-50 dark:bg-amber-950 text-amber-700 dark:text-amber-300 font-bold">
+                                <span className="px-2 py-0.5 rounded bg-amber-50 dark:bg-amber-950 text-amber-900 dark:text-amber-200 font-semibold">
                                   Manutec: {cq.quotaPerLab.Manutec ?? 2}
                                 </span>
-                                <span className="px-2 py-0.5 rounded bg-purple-50 dark:bg-purple-950 text-purple-700 dark:text-purple-300 font-bold">
+                                <span className="px-2 py-0.5 rounded bg-purple-50 dark:bg-purple-950 text-purple-800 dark:text-purple-200 font-semibold">
                                   Robótica: {cq.quotaPerLab.Robotica ?? 2}
                                 </span>
-                                <span className="px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 font-bold">
+                                <span className="px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-200 font-semibold">
                                   Biologia: {cq.quotaPerLab.Biologia ?? 2}
                                 </span>
-                                <span className="px-2 py-0.5 rounded bg-lime-50 dark:bg-lime-950 text-lime-700 dark:text-lime-300 font-bold">
+                                <span className="px-2 py-0.5 rounded bg-lime-50 dark:bg-lime-950 text-lime-900 dark:text-lime-200 font-semibold">
                                   Nutrição: {cq.quotaPerLab.Nutricao ?? 2}
                                 </span>
-                                <span className="px-2 py-0.5 rounded bg-red-50 dark:bg-red-950 text-red-700 dark:text-red-300 font-bold">
+                                <span className="px-2 py-0.5 rounded bg-red-50 dark:bg-red-950 text-red-800 dark:text-red-200 font-semibold">
                                   Segurança: {cq.quotaPerLab.SegurancaTrabalho ?? 2}
                                 </span>
                               </span>
@@ -1730,14 +1772,14 @@ export default function AdminPage() {
                               <span>{cq.weeklyQuota ?? weeklyQuotaInput} aulas/semana</span>
                             )}
                           </td>
-                          <td className="px-4 py-3 text-gray-500 dark:text-gray-400 hidden sm:table-cell">
+                          <td className="px-4 py-3 text-text-secondary hidden sm:table-cell">
                             {cq.updatedBy || "Coordenador"}
                           </td>
                           <td className="px-4 py-3 text-right space-x-2">
                             <button
                               type="button"
                               onClick={() => handleSelectProfForCustomQuota(cq.professorName)}
-                              className="px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-950/80 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 font-bold text-[11px] inline-flex items-center gap-1 transition-colors"
+                              className="px-2.5 py-1 rounded-lg bg-bg-secondary text-text-primary border border-border-default hover:border-border-strong font-semibold text-xs inline-flex items-center gap-1 transition-colors cursor-pointer"
                               title="Editar cota deste professor"
                             >
                               <Edit3 className="w-3 h-3" /> Editar
@@ -1745,7 +1787,7 @@ export default function AdminPage() {
                             <button
                               type="button"
                               onClick={() => handleRemoveCustomQuota(cq.id, cq.professorName)}
-                              className="px-2.5 py-1 rounded-lg bg-red-50 dark:bg-red-950/80 text-red-700 dark:text-red-300 hover:bg-red-100 dark:hover:bg-red-900/60 font-bold text-[11px] inline-flex items-center gap-1 transition-colors"
+                              className="px-2.5 py-1 rounded-lg bg-red-50 dark:bg-red-950/70 text-red-800 dark:text-red-200 hover:bg-red-100 dark:hover:bg-red-900/60 border border-red-200 dark:border-red-800 font-semibold text-xs inline-flex items-center gap-1 transition-colors cursor-pointer"
                               title="Restaurar cota padrão"
                             >
                               <RotateCcw className="w-3 h-3" /> Restaurar Padrão
@@ -1762,25 +1804,32 @@ export default function AdminPage() {
         </section>
 
         {/* SIGEDUC REAL-TIME SYNC CARD */}
-        <section className="bg-white dark:bg-gray-900 rounded-3xl shadow-sm border border-gray-200/80 dark:border-gray-800 overflow-hidden transition-colors">
-          <div className="bg-gradient-to-r from-sky-500/10 via-sky-500/5 to-transparent dark:from-sky-950/40 dark:via-sky-950/20 dark:to-transparent p-6 sm:p-7 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <section className="bg-bg-surface rounded-2xl border border-border-default overflow-hidden transition-colors">
+          <div className="p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div className="space-y-1.5 max-w-2xl">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-sky-100 dark:bg-sky-950/90 text-sky-900 dark:text-sky-300 border border-sky-200 dark:border-sky-800">
-                  <RefreshCw className="w-3.5 h-3.5 text-sky-700 dark:text-sky-400" />
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-sky-100 dark:bg-sky-950/90 text-sky-900 dark:text-sky-200 border border-sky-200 dark:border-sky-800">
+                  <RefreshCw className="w-3.5 h-3.5" />
                   Integração SIGEduc BA
                 </span>
                 {sigeducLastSyncAt && (
-                  <span className="text-xs font-medium text-gray-600 dark:text-gray-300">
-                    Última verificação: <strong className="text-gray-900 dark:text-white">{sigeducLastSyncAt}</strong>
+                  <span className="text-xs font-medium text-text-secondary">
+                    Última verificação:{" "}
+                    <strong className="text-text-primary">{sigeducLastSyncAt}</strong>
                   </span>
                 )}
               </div>
-              <h2 className="text-base sm:text-lg font-bold text-gray-900 dark:text-white">
+              <h2 className="text-base sm:text-lg font-semibold text-text-primary">
                 Sincronização Automática — CETEP Alberto Torres (NTE 21)
               </h2>
-              <p className="text-xs sm:text-sm text-gray-600 dark:text-gray-300 leading-relaxed">
-                O sistema consulta o relatório público do SIGEduc para identificar novos professores (perfil <strong className="text-gray-800 dark:text-gray-100">Professor</strong>) e Direção/Coordenação Pedagógica (perfil <strong className="text-gray-800 dark:text-gray-100">Coordenação</strong>), mantendo a lista escolar pronta para vínculo automático quando entrarem com o Google institucional <code className="font-mono text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">@enova.educacao.ba.gov.br</code> (e disponível para agendamentos pela Secretaria).
+              <p className="text-xs sm:text-sm text-text-secondary leading-relaxed">
+                Consulta o relatório público do SIGEduc para atualizar a lista de{" "}
+                <strong className="text-text-primary">Professor</strong> e{" "}
+                <strong className="text-text-primary">Coordenação</strong> para vínculo automático via{" "}
+                <code className="font-mono text-xs bg-bg-secondary px-1.5 py-0.5 rounded border border-border-default">
+                  @enova.educacao.ba.gov.br
+                </code>
+                .
               </p>
             </div>
 
@@ -1788,23 +1837,25 @@ export default function AdminPage() {
               type="button"
               onClick={handleManualSigeducSync}
               disabled={isSyncingSigeduc}
-              className="shrink-0 inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl text-xs sm:text-sm font-bold bg-sky-600 hover:bg-sky-700 active:scale-[0.98] disabled:opacity-60 text-white shadow-md shadow-sky-600/20 transition-all cursor-pointer"
+              className="shrink-0 min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-sky-700 hover:bg-sky-800 disabled:opacity-60 text-white transition-colors cursor-pointer"
             >
               <RefreshCw className={`w-4 h-4 ${isSyncingSigeduc ? "animate-spin" : ""}`} />
-              <span>{isSyncingSigeduc ? "Consultando SIGEduc..." : "Sincronizar com SIGEduc agora"}</span>
+              <span>
+                {isSyncingSigeduc ? "Consultando SIGEduc..." : "Sincronizar com SIGEduc agora"}
+              </span>
             </button>
           </div>
 
           {(sigeducSyncError || sigeducSyncMsg || sigeducCreatedPreview.length > 0) && (
-            <div className="px-6 pb-5 pt-3 border-t border-gray-100 dark:border-gray-800 space-y-3">
+            <div className="px-5 sm:px-6 pb-5 pt-3 border-t border-border-default space-y-3">
               {sigeducSyncError && (
-                <p className="text-xs text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/40 p-3 border border-red-100 dark:border-red-900/60 rounded-xl font-medium">
+                <p className="text-xs text-red-800 dark:text-red-200 bg-red-50 dark:bg-red-950/60 p-3 border border-red-200 dark:border-red-800 rounded-xl font-medium">
                   {sigeducSyncError}
                 </p>
               )}
               {sigeducSyncMsg && (
-                <p className="text-xs text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/50 p-3 border border-emerald-200 dark:border-emerald-800 rounded-xl font-medium flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                <p className="text-xs text-emerald-900 dark:text-emerald-200 bg-emerald-50 dark:bg-emerald-950/60 p-3 border border-emerald-200 dark:border-emerald-800 rounded-xl font-medium flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-700 dark:text-emerald-300" />
                   <span>{sigeducSyncMsg}</span>
                 </p>
               )}
@@ -1813,10 +1864,12 @@ export default function AdminPage() {
                   {sigeducCreatedPreview.map((item) => (
                     <span
                       key={item.username}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-xs"
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-bg-secondary border border-border-default text-xs"
                     >
-                      <span className="font-bold text-gray-800 dark:text-gray-200">{item.name}</span>
-                      <span className="font-mono text-sky-700 dark:text-sky-300 font-bold">({item.username})</span>
+                      <span className="font-semibold text-text-primary">{item.name}</span>
+                      <span className="font-mono text-sky-800 dark:text-sky-200 font-semibold">
+                        ({item.username})
+                      </span>
                     </span>
                   ))}
                 </div>
@@ -1825,386 +1878,495 @@ export default function AdminPage() {
           )}
         </section>
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-            {/* ADD FORM SECTION WITH TABS */}
-            <section className="lg:col-span-1">
-                <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-800 p-6 space-y-6 transition-colors">
-                    
-                    {/* TAB SWITCHER */}
-                    <div className="flex bg-gray-100 dark:bg-gray-800 p-1 rounded-xl">
-                      <button
-                        type="button"
-                        onClick={() => { setActiveTab("exception"); setError(""); setMsg(""); }}
-                        className={`flex-1 py-2 text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 ${
-                          activeTab === "exception" ? "bg-white dark:bg-gray-700 text-gray-900 dark:text-white shadow-sm" : "text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200"
-                        }`}
-                      >
-                        <Mail className="w-3.5 h-3.5" /> Exceção Google
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => { setActiveTab("bulk"); setError(""); setMsg(""); }}
-                        className={`flex-1 py-2 text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 ${
-                          activeTab === "bulk" ? "bg-white dark:bg-gray-700 text-gray-900 dark:text-white shadow-sm" : "text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200"
-                        }`}
-                      >
-                        <FileText className="w-3.5 h-3.5 text-amber-500" /> Lista em Lote
-                      </button>
-                    </div>
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+          {/* ADD FORM SECTION WITH TABS */}
+          <section className="lg:col-span-1">
+            <div className="bg-bg-surface rounded-2xl border border-border-default p-5 space-y-5 transition-colors">
+              {/* TAB SWITCHER */}
+              <div
+                role="group"
+                aria-label="Modo de cadastro de exceção ou importação"
+                className="flex bg-bg-secondary p-1 rounded-xl border border-border-default gap-1"
+              >
+                <button
+                  type="button"
+                  aria-pressed={activeTab === "exception"}
+                  onClick={() => {
+                    setActiveTab("exception");
+                    setError("");
+                    setMsg("");
+                  }}
+                  className={`flex-1 min-h-[40px] py-2 px-2 text-xs font-semibold rounded-lg transition-colors flex items-center justify-center gap-1.5 cursor-pointer ${
+                    activeTab === "exception"
+                      ? "bg-bg-surface text-text-primary border border-border-default shadow-2xs"
+                      : "text-text-secondary hover:text-text-primary"
+                  }`}
+                >
+                  <Mail className="w-3.5 h-3.5" /> Exceção Google
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={activeTab === "bulk"}
+                  onClick={() => {
+                    setActiveTab("bulk");
+                    setError("");
+                    setMsg("");
+                  }}
+                  className={`flex-1 min-h-[40px] py-2 px-2 text-xs font-semibold rounded-lg transition-colors flex items-center justify-center gap-1.5 cursor-pointer ${
+                    activeTab === "bulk"
+                      ? "bg-bg-surface text-text-primary border border-border-default shadow-2xs"
+                      : "text-text-secondary hover:text-text-primary"
+                  }`}
+                >
+                  <FileText className="w-3.5 h-3.5" /> Lista em Lote
+                </button>
+              </div>
 
-                    {error && <p className="text-xs text-red-500 bg-red-50 dark:bg-red-950/40 p-3 border border-red-100 dark:border-red-900/60 rounded-lg font-medium">{error}</p>}
-                    {msg && <p className="text-xs text-green-700 dark:text-emerald-400 bg-green-50 dark:bg-emerald-950/40 p-3 border border-green-200 dark:border-emerald-900/60 rounded-lg font-medium">{msg}</p>}
+              {error && (
+                <p className="text-xs text-red-800 dark:text-red-200 bg-red-50 dark:bg-red-950/60 p-3 border border-red-200 dark:border-red-800 rounded-xl font-medium">
+                  {error}
+                </p>
+              )}
+              {msg && (
+                <p className="text-xs text-emerald-900 dark:text-emerald-200 bg-emerald-50 dark:bg-emerald-950/60 p-3 border border-emerald-200 dark:border-emerald-800 rounded-xl font-medium">
+                  {msg}
+                </p>
+              )}
 
-                    {/* EXCEPTION EMAIL FORM */}
-                    {activeTab === "exception" ? (
-                      <form onSubmit={handleAddExceptionEmail} className="space-y-4">
-                          <div className="space-y-1">
-                            <h2 className="text-sm font-bold text-gray-900 dark:text-white flex items-center gap-2">
-                               <ShieldCheck className="text-amber-500 w-4 h-4" /> Liberar E-mail de Exceção
-                            </h2>
-                            <p className="text-[11px] text-gray-500 dark:text-gray-400 leading-relaxed">
-                              Contas <code className="font-mono">@enova.educacao.ba.gov.br</code> já entram automaticamente. Use esta opção apenas para liberar um Gmail externo (ex.: convidado ou secretaria).
-                            </p>
-                          </div>
+              {/* EXCEPTION EMAIL FORM */}
+              {activeTab === "exception" ? (
+                <form onSubmit={handleAddExceptionEmail} className="space-y-4">
+                  <div className="space-y-1">
+                    <h2 className="text-sm font-semibold text-text-primary flex items-center gap-2">
+                      <ShieldCheck className="text-amber-700 dark:text-amber-300 w-4 h-4" /> Liberar
+                      E-mail de Exceção
+                    </h2>
+                    <p className="text-xs text-text-secondary leading-relaxed">
+                      Contas <code className="font-mono">@enova.educacao.ba.gov.br</code> já entram
+                      automaticamente. Use para liberar Gmail externo.
+                    </p>
+                  </div>
 
-                          <div className="space-y-1">
-                             <label className="text-xs font-bold text-gray-700 dark:text-gray-300">E-mail Google / Gmail</label>
-                             <input 
-                               type="email" 
-                               placeholder="Ex: professor.convidado@gmail.com" 
-                               value={newExceptionEmail} 
-                               onChange={e => setNewExceptionEmail(e.target.value)}
-                               className="w-full text-sm font-semibold p-3 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded-xl text-gray-900 dark:text-white placeholder:text-gray-400 dark:placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-600 shadow-2xs" 
-                             />
-                          </div>
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="exception-email-input"
+                      className="text-xs font-semibold text-text-primary block"
+                    >
+                      E-mail Google / Gmail
+                    </label>
+                    <input
+                      id="exception-email-input"
+                      type="email"
+                      placeholder="Ex: professor.convidado@gmail.com"
+                      value={newExceptionEmail}
+                      onChange={(e) => setNewExceptionEmail(e.target.value)}
+                      className="w-full min-h-[44px] text-sm font-medium px-3 py-2.5 bg-bg-surface border border-border-default rounded-xl text-text-primary placeholder:text-text-muted focus:outline-none focus:border-border-focus"
+                    />
+                  </div>
 
-                          <div className="space-y-1">
-                             <label className="text-xs font-bold text-gray-700 dark:text-gray-300">Nome Oficial na Escola</label>
-                             <input 
-                               type="text" 
-                               list="school-roster-names"
-                               placeholder="Ex: Maria dos Santos Silva" 
-                               value={newExceptionName} 
-                               onChange={e => setNewExceptionName(e.target.value)}
-                               className="w-full text-sm font-semibold p-3 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded-xl text-gray-900 dark:text-white placeholder:text-gray-400 dark:placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-600 shadow-2xs" 
-                             />
-                             <datalist id="school-roster-names">
-                               {allProfessorsList.map((name) => (
-                                 <option key={name} value={name} />
-                               ))}
-                             </datalist>
-                             <p className="text-[11px] text-gray-500 dark:text-gray-400">
-                               Se usar o mesmo nome de um servidor da escola, cotas e reservas serão vinculadas automaticamente.
-                             </p>
-                          </div>
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="exception-name-input"
+                      className="text-xs font-semibold text-text-primary block"
+                    >
+                      Nome Oficial na Escola
+                    </label>
+                    <input
+                      id="exception-name-input"
+                      type="text"
+                      list="school-roster-names"
+                      placeholder="Ex: Maria dos Santos Silva"
+                      value={newExceptionName}
+                      onChange={(e) => setNewExceptionName(e.target.value)}
+                      className="w-full min-h-[44px] text-sm font-medium px-3 py-2.5 bg-bg-surface border border-border-default rounded-xl text-text-primary placeholder:text-text-muted focus:outline-none focus:border-border-focus"
+                    />
+                    <datalist id="school-roster-names">
+                      {allProfessorsList.map((name) => (
+                        <option key={name} value={name} />
+                      ))}
+                    </datalist>
+                    <p className="text-xs text-text-secondary">
+                      Ao usar o mesmo nome da lista escolar, cotas e reservas são vinculadas.
+                    </p>
+                  </div>
 
-                          <div className="space-y-1">
-                             <label htmlFor="exception-role-select" className="text-xs font-bold text-gray-700 dark:text-gray-300">Tipo de Perfil</label>
-                             <select
-                               id="exception-role-select"
-                               aria-label="Tipo de Perfil da exceção"
-                               value={newExceptionRole}
-                               onChange={(e) => setNewExceptionRole(e.target.value as "professor" | "secretario" | "admin")}
-                               className="w-full text-sm font-bold p-3 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded-xl text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-600 shadow-2xs cursor-pointer"
-                             >
-                               <option value="professor" className="text-gray-900 dark:text-white font-semibold bg-white dark:bg-gray-800">Professor(a)</option>
-                               <option value="secretario" className="text-gray-900 dark:text-white font-semibold bg-white dark:bg-gray-800">Secretário(a) / Gestor(a)</option>
-                               <option value="admin" className="text-gray-900 dark:text-white font-semibold bg-white dark:bg-gray-800">Coordenador(a) / Direção</option>
-                             </select>
-                          </div>
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="exception-role-select"
+                      className="text-xs font-semibold text-text-primary block"
+                    >
+                      Tipo de Perfil
+                    </label>
+                    <select
+                      id="exception-role-select"
+                      aria-label="Tipo de Perfil da exceção"
+                      value={newExceptionRole}
+                      onChange={(e) =>
+                        setNewExceptionRole(
+                          e.target.value as "professor" | "secretario" | "admin"
+                        )
+                      }
+                      className="w-full min-h-[44px] text-sm font-semibold px-3 py-2.5 bg-bg-surface border border-border-default rounded-xl text-text-primary focus:outline-none focus:border-border-focus cursor-pointer"
+                    >
+                      <option value="professor">Professor(a)</option>
+                      <option value="secretario">Secretário(a) / Gestor(a)</option>
+                      <option value="admin">Coordenador(a) / Direção</option>
+                    </select>
+                  </div>
 
-                          <button 
-                            type="submit" 
-                            className="w-full py-3 bg-amber-600 hover:bg-amber-700 active:scale-[0.98] text-white font-bold text-sm rounded-xl shadow-lg shadow-amber-600/20 transition-all flex items-center justify-center gap-2 cursor-pointer"
-                          >
-                             <Plus className="w-4 h-4" /> Liberar E-mail no Google Login
-                          </button>
-                      </form>
-                    ) : (
-                      /* BULK IMPORT FORM */
-                      <div className="space-y-4">
-                        <div>
-                          <h2 className="text-sm font-bold text-gray-900 dark:text-white flex items-center gap-2">
-                             <Sparkles className="text-amber-500 w-4 h-4" /> Importação em Lote na Lista Escolar
-                          </h2>
-                          <p className="text-xs text-gray-600 dark:text-gray-300 mt-1">
-                            Cole nomes copiados do SIGEduc/PDF para pré-popular a lista da escola (facilita o vínculo automático via Google <code className="font-mono">@enova</code> e agendamentos pela Secretaria).
-                          </p>
-                        </div>
+                  <button
+                    type="submit"
+                    className="w-full min-h-[44px] py-2.5 bg-text-primary hover:opacity-90 text-text-inverse font-semibold text-sm rounded-xl transition-opacity flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <Plus className="w-4 h-4" /> Liberar E-mail no Google Login
+                  </button>
+                </form>
+              ) : (
+                /* BULK IMPORT FORM */
+                <div className="space-y-4">
+                  <div>
+                    <h2 className="text-sm font-semibold text-text-primary flex items-center gap-2">
+                      <Sparkles className="text-amber-700 dark:text-amber-300 w-4 h-4" /> Importação
+                      em Lote na Lista Escolar
+                    </h2>
+                    <p className="text-xs text-text-secondary mt-1">
+                      Cole nomes copiados do SIGEduc/PDF para pré-popular a lista escolar.
+                    </p>
+                  </div>
 
-                        <div className="space-y-1">
-                          <label htmlFor="bulk-role-select" className="text-xs font-bold text-gray-700 dark:text-gray-300">Perfil para os Nomes Importados</label>
-                          <select
-                            id="bulk-role-select"
-                            aria-label="Perfil para os Nomes Importados"
-                            value={bulkRole}
-                            onChange={(e) => setBulkRole(e.target.value as "professor" | "secretario")}
-                            className="w-full text-sm font-bold p-3 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded-xl text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-600 shadow-2xs cursor-pointer"
-                          >
-                            <option value="professor" className="text-gray-900 dark:text-white font-semibold bg-white dark:bg-gray-800">Professores (Padrão)</option>
-                            <option value="secretario" className="text-gray-900 dark:text-white font-semibold bg-white dark:bg-gray-800">Secretários / Gestores</option>
-                          </select>
-                        </div>
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="bulk-role-select"
+                      className="text-xs font-semibold text-text-primary block"
+                    >
+                      Perfil para os Nomes Importados
+                    </label>
+                    <select
+                      id="bulk-role-select"
+                      aria-label="Perfil para os Nomes Importados"
+                      value={bulkRole}
+                      onChange={(e) =>
+                        setBulkRole(e.target.value as "professor" | "secretario")
+                      }
+                      className="w-full min-h-[44px] text-sm font-semibold px-3 py-2.5 bg-bg-surface border border-border-default rounded-xl text-text-primary focus:outline-none focus:border-border-focus cursor-pointer"
+                    >
+                      <option value="professor">Professores (Padrão)</option>
+                      <option value="secretario">Secretários / Gestores</option>
+                    </select>
+                  </div>
 
-                        <div className="space-y-1">
-                          <label className="text-xs font-bold text-gray-700 dark:text-gray-300">Cole o Conteúdo do Relatório / PDF:</label>
-                          <textarea
-                            rows={6}
-                            value={bulkText}
-                            onChange={(e) => setBulkText(e.target.value)}
-                            placeholder="Cole o texto copiado do relatório ou PDF aqui..."
-                            className="w-full text-xs font-mono p-3 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded-xl text-gray-900 dark:text-white placeholder:text-gray-400 dark:placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-600 shadow-2xs"
-                          ></textarea>
-                        </div>
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="bulk-text-input"
+                      className="text-xs font-semibold text-text-primary block"
+                    >
+                      Cole o Conteúdo do Relatório / PDF:
+                    </label>
+                    <textarea
+                      id="bulk-text-input"
+                      rows={6}
+                      value={bulkText}
+                      onChange={(e) => setBulkText(e.target.value)}
+                      placeholder="Cole o texto copiado do relatório ou PDF aqui..."
+                      className="w-full text-xs font-mono p-3 bg-bg-surface border border-border-default rounded-xl text-text-primary placeholder:text-text-muted focus:outline-none focus:border-border-focus"
+                    />
+                  </div>
 
-                        {/* PREVIEW OF PARSED USERS */}
-                        {parsedBulkUsers.length > 0 && (
-                          <div className="bg-amber-50/50 dark:bg-amber-950/40 border border-amber-200/60 dark:border-amber-800/60 rounded-xl p-3 space-y-2">
-                            <div className="flex items-center justify-between text-xs">
-                              <span className="font-bold text-amber-900 dark:text-amber-300">
-                                ✨ {parsedBulkUsers.length} nomes identificados
-                              </span>
-                              <span className="text-amber-700 dark:text-amber-400 text-[11px]">Pré-visualização</span>
-                            </div>
-                            <div className="max-h-40 overflow-y-auto space-y-1 pr-1">
-                              {parsedBulkUsers.map((u, idx) => (
-                                <div key={idx} className="flex items-center justify-between bg-white dark:bg-gray-800 px-2.5 py-1.5 rounded-lg border border-amber-100 dark:border-amber-900/60 text-xs">
-                                  <span className="font-medium text-gray-800 dark:text-gray-200 truncate mr-2">{u.name}</span>
-                                </div>
-                              ))}
-                            </div>
-                          </div>
-                        )}
-
-                        <button 
-                          type="button" 
-                          onClick={handleBulkImport}
-                          disabled={parsedBulkUsers.length === 0 || isImporting}
-                          className={`w-full py-3 font-bold text-sm rounded-xl shadow-lg transition-all flex items-center justify-center gap-2 ${
-                            parsedBulkUsers.length > 0 && !isImporting
-                              ? "bg-amber-600 hover:bg-amber-700 active:scale-[0.98] text-white shadow-amber-600/20 cursor-pointer"
-                              : "bg-gray-200 dark:bg-gray-800 text-gray-400 dark:text-gray-500 cursor-not-allowed"
-                          }`}
-                        >
-                          {isImporting ? (
-                            <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
-                          ) : (
-                            <>
-                              <CheckCircle2 className="w-4 h-4" /> Adicionar {parsedBulkUsers.length} Nomes à Lista
-                            </>
-                          )}
-                        </button>
+                  {parsedBulkUsers.length > 0 && (
+                    <div className="bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-xl p-3 space-y-2">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-semibold text-amber-900 dark:text-amber-200">
+                          {parsedBulkUsers.length} nomes identificados
+                        </span>
+                        <span className="text-amber-800 dark:text-amber-300 text-xs">
+                          Pré-visualização
+                        </span>
                       </div>
+                      <div className="max-h-40 overflow-y-auto space-y-1 pr-1">
+                        {parsedBulkUsers.map((u, idx) => (
+                          <div
+                            key={idx}
+                            className="flex items-center justify-between bg-bg-surface px-2.5 py-1.5 rounded-lg border border-border-default text-xs"
+                          >
+                            <span className="font-medium text-text-primary truncate mr-2">
+                              {u.name}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={handleBulkImport}
+                    disabled={parsedBulkUsers.length === 0 || isImporting}
+                    className={`w-full min-h-[44px] py-2.5 font-semibold text-sm rounded-xl transition-colors flex items-center justify-center gap-2 ${
+                      parsedBulkUsers.length > 0 && !isImporting
+                        ? "bg-text-primary hover:opacity-90 text-text-inverse cursor-pointer"
+                        : "bg-bg-secondary text-text-secondary border border-border-default cursor-not-allowed"
+                    }`}
+                  >
+                    {isImporting ? (
+                      <div className="w-5 h-5 border-2 border-current border-t-transparent rounded-full animate-spin" />
+                    ) : (
+                      <>
+                        <CheckCircle2 className="w-4 h-4" /> Adicionar{" "}
+                        {parsedBulkUsers.length} Nomes à Lista
+                      </>
                     )}
+                  </button>
                 </div>
-            </section>
+              )}
+            </div>
+          </section>
 
-            {/* USERS & EXCEPTIONS LISTS */}
-            <section className="lg:col-span-2 space-y-8">
-                 
-                 {/* EXCEPTION EMAILS LIST */}
-                 <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-800 overflow-hidden transition-colors">
-                    <div className="bg-gray-50 dark:bg-gray-800 px-6 py-4 border-b border-gray-100 dark:border-gray-700 flex items-center justify-between">
-                       <h2 className="text-sm font-bold text-gray-700 dark:text-gray-200 uppercase tracking-widest flex items-center gap-2">
-                         <Mail className="w-4 h-4 text-amber-500 dark:text-amber-400" /> E-mails de Exceção Liberados (Fora @enova)
-                       </h2>
-                       <span className="text-xs font-bold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/90 px-2.5 py-1 rounded-full border border-amber-200 dark:border-amber-800">
-                         {allowedEmails.length} {allowedEmails.length === 1 ? "exceção" : "exceções"}
-                       </span>
-                    </div>
-                    <div className="p-0">
-                        {allowedEmails.length === 0 ? (
-                            <p className="p-6 text-sm text-gray-500 dark:text-gray-400 text-center">
-                              Nenhuma exceção externa cadastrada. Apenas contas <code className="font-mono text-xs">@enova.educacao.ba.gov.br</code> e ADMs configurados no servidor possuem acesso no momento.
-                            </p>
-                        ) : (
-                            <div className="overflow-x-auto max-h-[260px]">
-                            <table className="w-full text-sm text-left">
-                               <thead className="bg-gray-50 dark:bg-gray-800/90 text-gray-600 dark:text-gray-300 text-xs uppercase sticky top-0 border-b border-gray-100 dark:border-gray-700">
-                                  <tr>
-                                     <th className="px-6 py-3">E-mail Google</th>
-                                     <th className="px-6 py-3">Nome Oficial</th>
-                                     <th className="px-6 py-3">Perfil</th>
-                                     <th className="px-6 py-3 text-right">Ação</th>
-                                  </tr>
-                               </thead>
-                               <tbody>
-                                  {allowedEmails.map(item => (
-                                      <tr key={item.id} className="border-b border-gray-50 dark:border-gray-800 last:border-0 hover:bg-gray-50 dark:hover:bg-gray-800/60 transition-colors">
-                                          <td className="px-6 py-3.5 font-mono text-xs font-bold text-amber-700 dark:text-amber-300">{item.email}</td>
-                                          <td className="px-6 py-3.5 font-semibold text-gray-800 dark:text-gray-200">{item.name}</td>
-                                          <td className="px-6 py-3.5">
-                                             <RoleBadge role={item.role} size="xs" />
-                                          </td>
-                                          <td className="px-6 py-3.5 text-right">
-                                              <button onClick={() => handleRevokeExceptionEmail(item.id)} className="text-red-500 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 font-medium text-xs px-3 py-1 bg-red-50 dark:bg-red-950/50 hover:bg-red-100 dark:hover:bg-red-900/50 rounded-md transition-colors cursor-pointer">
-                                                 Revogar
-                                              </button>
-                                          </td>
-                                      </tr>
-                                  ))}
-                               </tbody>
-                            </table></div>
-                        )}
-                    </div>
-                 </div>
+          {/* USERS & EXCEPTIONS LISTS */}
+          <section className="lg:col-span-2 space-y-6">
+            {/* EXCEPTION EMAILS LIST */}
+            <div className="bg-bg-surface rounded-2xl border border-border-default overflow-hidden transition-colors">
+              <div className="bg-bg-secondary/60 px-5 py-4 border-b border-border-default flex items-center justify-between gap-2">
+                <h2 className="text-xs sm:text-sm font-semibold text-text-primary uppercase tracking-wider flex items-center gap-2">
+                  <Mail className="w-4 h-4 text-amber-700 dark:text-amber-300" /> E-mails de
+                  Exceção Liberados
+                </h2>
+                <span className="text-xs font-semibold text-amber-900 dark:text-amber-200 bg-amber-100 dark:bg-amber-950/90 px-2.5 py-1 rounded-full border border-amber-300 dark:border-amber-700">
+                  {allowedEmails.length}{" "}
+                  {allowedEmails.length === 1 ? "exceção" : "exceções"}
+                </span>
+              </div>
+              <div>
+                {allowedEmails.length === 0 ? (
+                  <p className="p-6 text-sm text-text-secondary text-center">
+                    Nenhuma exceção externa cadastrada. Apenas contas{" "}
+                    <code className="font-mono text-xs">@enova.educacao.ba.gov.br</code> e ADMs
+                    configurados no servidor possuem acesso no momento.
+                  </p>
+                ) : (
+                  <div className="overflow-x-auto max-h-[260px]">
+                    <table className="w-full text-sm text-left">
+                      <thead className="bg-bg-secondary text-text-secondary text-xs uppercase sticky top-0 border-b border-border-default">
+                        <tr>
+                          <th className="px-5 py-3">E-mail Google</th>
+                          <th className="px-5 py-3">Nome Oficial</th>
+                          <th className="px-5 py-3">Perfil</th>
+                          <th className="px-5 py-3 text-right">Ação</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-border-default">
+                        {allowedEmails.map((item) => (
+                          <tr
+                            key={item.id}
+                            className="hover:bg-bg-secondary/50 transition-colors"
+                          >
+                            <td className="px-5 py-3.5 font-mono text-xs font-semibold text-amber-800 dark:text-amber-200">
+                              {item.email}
+                            </td>
+                            <td className="px-5 py-3.5 font-semibold text-text-primary">
+                              {item.name}
+                            </td>
+                            <td className="px-5 py-3.5">
+                              <RoleBadge role={item.role} size="xs" />
+                            </td>
+                            <td className="px-5 py-3.5 text-right">
+                              <button
+                                type="button"
+                                onClick={() => handleRevokeExceptionEmail(item.id)}
+                                className="text-red-800 dark:text-red-200 font-semibold text-xs px-3 py-1.5 bg-red-50 dark:bg-red-950/60 hover:bg-red-100 dark:hover:bg-red-900/50 rounded-lg border border-red-200 dark:border-red-800 transition-colors cursor-pointer"
+                              >
+                                Revogar
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            </div>
 
-                 {/* SIGEDUC / UNLINKED SCHOOL ROSTER */}
-                 <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-800 overflow-hidden transition-colors">
-                    <div className="bg-gray-50 dark:bg-gray-800 px-6 py-4 border-b border-gray-100 dark:border-gray-700 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                       <h2 className="text-sm font-bold text-gray-700 dark:text-gray-200 uppercase tracking-widest flex items-center gap-2">
-                         <Building2 className="w-4 h-4 text-indigo-500 dark:text-indigo-400" /> Lista SIGEduc / Aguardando 1º Acesso Google
-                       </h2>
-                       <div className="flex items-center gap-2">
-                         <input
-                           type="text"
-                           value={allowedSearch}
-                           onChange={(e) => setAllowedSearch(e.target.value)}
-                           placeholder="Buscar servidor..."
-                           className="text-xs px-3 py-1.5 rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 text-gray-800 dark:text-gray-200 outline-none focus:border-indigo-500"
-                         />
-                         <span className="text-xs font-bold text-indigo-600 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/90 px-2.5 py-1 rounded-full border border-indigo-100 dark:border-indigo-800 shrink-0">
-                           {allowedUsers.length} pendentes
-                         </span>
-                       </div>
-                    </div>
-                    <div className="p-0">
-                        {filteredAllowedUsers.length === 0 ? (
-                            <p className="p-6 text-sm text-gray-500 dark:text-gray-400 text-center">
-                              {allowedUsers.length === 0
-                                ? "Todos os servidores sincronizados já vincularam uma conta Google!"
-                                : "Nenhum servidor encontrado para esta busca."}
-                            </p>
-                        ) : (
-                            <div className="overflow-x-auto max-h-[280px]">
-                            <table className="w-full text-sm text-left">
-                               <thead className="bg-gray-50 dark:bg-gray-800/90 text-gray-600 dark:text-gray-300 text-xs uppercase sticky top-0 border-b border-gray-100 dark:border-gray-700">
-                                  <tr>
-                                     <th className="px-6 py-3">Nome na Escola (SIGEduc)</th>
-                                     <th className="px-6 py-3">Perfil Previsto</th>
-                                     <th className="px-6 py-3 text-right">Ação</th>
-                                  </tr>
-                               </thead>
-                               <tbody>
-                                  {filteredAllowedUsers.map(u => (
-                                      <tr key={u.id} className="border-b border-gray-50 dark:border-gray-800 last:border-0 hover:bg-gray-50 dark:hover:bg-gray-800/60 transition-colors">
-                                          <td className="px-6 py-3.5 font-semibold text-gray-800 dark:text-gray-200">{u.name}</td>
-                                          <td className="px-6 py-3.5">
-                                             <RoleBadge role={u.role} size="xs" />
-                                          </td>
-                                          <td className="px-6 py-3.5 text-right">
-                                              <button onClick={() => handleRevokeAllowed(u.id)} className="text-red-500 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 font-medium text-xs px-3 py-1 bg-red-50 dark:bg-red-950/50 hover:bg-red-100 dark:hover:bg-red-900/50 rounded-md transition-colors cursor-pointer">
-                                                 Remover
-                                              </button>
-                                          </td>
-                                      </tr>
-                                  ))}
-                               </tbody>
-                            </table></div>
-                        )}
-                    </div>
-                 </div>
+            {/* SIGEDUC / UNLINKED SCHOOL ROSTER */}
+            <div className="bg-bg-surface rounded-2xl border border-border-default overflow-hidden transition-colors">
+              <div className="bg-bg-secondary/60 px-5 py-4 border-b border-border-default flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <h2 className="text-xs sm:text-sm font-semibold text-text-primary uppercase tracking-wider flex items-center gap-2">
+                  <Building2 className="w-4 h-4 text-text-primary" /> Lista SIGEduc /
+                  Aguardando 1º Acesso
+                </h2>
+                <div className="flex items-center gap-2">
+                  <label htmlFor="allowed-search-input" className="sr-only">
+                    Buscar servidor na lista SIGEduc
+                  </label>
+                  <input
+                    id="allowed-search-input"
+                    type="text"
+                    value={allowedSearch}
+                    onChange={(e) => setAllowedSearch(e.target.value)}
+                    placeholder="Buscar servidor..."
+                    className="min-h-[38px] text-xs px-3 py-1.5 rounded-xl bg-bg-surface border border-border-default text-text-primary placeholder:text-text-muted outline-none focus:border-border-focus"
+                  />
+                  <span className="text-xs font-semibold text-indigo-900 dark:text-indigo-200 bg-indigo-50 dark:bg-indigo-950/90 px-2.5 py-1 rounded-full border border-indigo-200 dark:border-indigo-700 shrink-0">
+                    {allowedUsers.length} pendentes
+                  </span>
+                </div>
+              </div>
+              <div>
+                {filteredAllowedUsers.length === 0 ? (
+                  <p className="p-6 text-sm text-text-secondary text-center">
+                    {allowedUsers.length === 0
+                      ? "Todos os servidores sincronizados já vincularam uma conta Google!"
+                      : "Nenhum servidor encontrado para esta busca."}
+                  </p>
+                ) : (
+                  <div className="overflow-x-auto max-h-[280px]">
+                    <table className="w-full text-sm text-left">
+                      <thead className="bg-bg-secondary text-text-secondary text-xs uppercase sticky top-0 border-b border-border-default">
+                        <tr>
+                          <th className="px-5 py-3">Nome na Escola (SIGEduc)</th>
+                          <th className="px-5 py-3">Perfil Previsto</th>
+                          <th className="px-5 py-3 text-right">Ação</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-border-default">
+                        {filteredAllowedUsers.map((u) => (
+                          <tr
+                            key={u.id}
+                            className="hover:bg-bg-secondary/50 transition-colors"
+                          >
+                            <td className="px-5 py-3.5 font-semibold text-text-primary">
+                              {u.name}
+                            </td>
+                            <td className="px-5 py-3.5">
+                              <RoleBadge role={u.role} size="xs" />
+                            </td>
+                            <td className="px-5 py-3.5 text-right">
+                              <button
+                                type="button"
+                                onClick={() => handleRevokeAllowed(u.id)}
+                                className="text-red-800 dark:text-red-200 font-semibold text-xs px-3 py-1.5 bg-red-50 dark:bg-red-950/60 hover:bg-red-100 dark:hover:bg-red-900/50 rounded-lg border border-red-200 dark:border-red-800 transition-colors cursor-pointer"
+                              >
+                                Remover
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            </div>
 
-                 {/* REGISTERED USERS */}
-                 <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-800 overflow-hidden transition-colors">
-                    <div className="bg-gray-50 dark:bg-gray-800 px-6 py-4 border-b border-gray-100 dark:border-gray-700 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                       <h2 className="text-sm font-bold text-gray-700 dark:text-gray-200 uppercase tracking-widest flex items-center gap-2">
-                         <Users className="w-4 h-4 text-green-500 dark:text-emerald-400" /> Usuários Ativos na Escola
-                       </h2>
-                       <div className="flex items-center gap-2">
-                         <input
-                           type="text"
-                           value={userSearch}
-                           onChange={(e) => setUserSearch(e.target.value)}
-                           placeholder="Buscar nome ou e-mail..."
-                           className="text-xs px-3 py-1.5 rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 text-gray-800 dark:text-gray-200 outline-none focus:border-emerald-500"
-                         />
-                         <span className="text-xs font-bold text-emerald-600 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/90 px-2.5 py-1 rounded-full border border-emerald-100 dark:border-emerald-800 shrink-0">
-                           {registeredUsers.length} ativos
-                         </span>
-                       </div>
-                    </div>
-                    <div className="p-0">
-                        {filteredRegisteredUsers.length === 0 ? (
-                            <p className="p-6 text-sm text-gray-500 dark:text-gray-400 text-center">Nenhum usuário ativo encontrado.</p>
-                        ) : (
-                            <div className="overflow-x-auto max-h-[380px]">
-                            <table className="w-full text-sm text-left">
-                               <thead className="bg-gray-50 dark:bg-gray-800/90 text-gray-600 dark:text-gray-300 text-xs uppercase sticky top-0 border-b border-gray-100 dark:border-gray-700">
-                                  <tr>
-                                     <th className="px-6 py-3">Nome & E-mail Google</th>
-                                     <th className="px-6 py-3">Perfil (Alterar)</th>
-                                     <th className="px-6 py-3 text-right">Remoção</th>
-                                  </tr>
-                               </thead>
-                               <tbody>
-                                  {filteredRegisteredUsers.map(u => {
-                                      const isGoogleLinked =
-                                        u.authProvider === "google" ||
-                                        (Boolean(u.email) && !u.email?.endsWith("@labschool.app"));
-                                      const isSelf = u.id === user?.uid;
+            {/* REGISTERED USERS */}
+            <div className="bg-bg-surface rounded-2xl border border-border-default overflow-hidden transition-colors">
+              <div className="bg-bg-secondary/60 px-5 py-4 border-b border-border-default flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <h2 className="text-xs sm:text-sm font-semibold text-text-primary uppercase tracking-wider flex items-center gap-2">
+                  <Users className="w-4 h-4 text-emerald-700 dark:text-emerald-300" /> Usuários
+                  Ativos na Escola
+                </h2>
+                <div className="flex items-center gap-2">
+                  <label htmlFor="active-user-search-input" className="sr-only">
+                    Buscar usuário ativo por nome ou e-mail
+                  </label>
+                  <input
+                    id="active-user-search-input"
+                    type="text"
+                    value={userSearch}
+                    onChange={(e) => setUserSearch(e.target.value)}
+                    placeholder="Buscar nome ou e-mail..."
+                    className="min-h-[38px] text-xs px-3 py-1.5 rounded-xl bg-bg-surface border border-border-default text-text-primary placeholder:text-text-muted outline-none focus:border-border-focus"
+                  />
+                  <span className="text-xs font-semibold text-emerald-900 dark:text-emerald-200 bg-emerald-50 dark:bg-emerald-950/90 px-2.5 py-1 rounded-full border border-emerald-200 dark:border-emerald-700 shrink-0">
+                    {registeredUsers.length} ativos
+                  </span>
+                </div>
+              </div>
+              <div>
+                {filteredRegisteredUsers.length === 0 ? (
+                  <p className="p-6 text-sm text-text-secondary text-center">
+                    Nenhum usuário ativo encontrado.
+                  </p>
+                ) : (
+                  <div className="overflow-x-auto max-h-[380px]">
+                    <table className="w-full text-sm text-left">
+                      <thead className="bg-bg-secondary text-text-secondary text-xs uppercase sticky top-0 border-b border-border-default">
+                        <tr>
+                          <th className="px-5 py-3">Nome & E-mail Google</th>
+                          <th className="px-5 py-3">Perfil (Alterar)</th>
+                          <th className="px-5 py-3 text-right">Remoção</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-border-default">
+                        {filteredRegisteredUsers.map((u) => {
+                          const isGoogleLinked =
+                            u.authProvider === "google" ||
+                            (Boolean(u.email) && !u.email?.endsWith("@labschool.app"));
+                          const isSelf = u.id === user?.uid;
 
-                                      return (
-                                        <tr key={u.id} className="border-b border-gray-50 dark:border-gray-800 last:border-0 hover:bg-gray-50 dark:hover:bg-gray-800/60 transition-colors">
-                                            <td className="px-6 py-4">
-                                              <div className="font-bold text-gray-900 dark:text-white flex items-center gap-2">
-                                                <span>{u.name}</span>
-                                                {isSelf && (
-                                                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-950 text-blue-600 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
-                                                    Você
-                                                  </span>
-                                                )}
-                                              </div>
-                                              {isGoogleLinked && u.email ? (
-                                                <div className="text-xs font-mono text-emerald-700 dark:text-emerald-400 mt-0.5">
-                                                  {u.email}
-                                                </div>
-                                              ) : (
-                                                <div className="text-[11px] text-amber-700 dark:text-amber-400 mt-0.5">
-                                                  Cadastro legado — aguardando 1º login via Google
-                                                </div>
-                                              )}
-                                            </td>
-                                            <td className="px-6 py-4">
-                                               <select
-                                                 value={u.role}
-                                                 disabled={isSelf || updatingRoleUid === u.id}
-                                                 onChange={(e) =>
-                                                   handleUpdateUserRole(
-                                                     u,
-                                                     e.target.value as "professor" | "secretario" | "admin"
-                                                   )
-                                                 }
-                                                 aria-label={`Perfil de ${u.name}`}
-                                                 className="text-xs font-bold px-2.5 py-1.5 rounded-lg bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-800 dark:text-gray-200 outline-none focus:border-amber-500 disabled:opacity-60 cursor-pointer"
-                                               >
-                                                 <option value="professor">Professor(a)</option>
-                                                 <option value="secretario">Secretário(a)</option>
-                                                 <option value="admin">Coordenador(a)</option>
-                                               </select>
-                                            </td>
-                                            <td className="px-6 py-4 text-right">
-                                                <button
-                                                  type="button"
-                                                  disabled={isSelf}
-                                                  onClick={() => handleDeleteUser(u)}
-                                                  className="text-red-500 dark:text-red-400 hover:text-red-700 font-medium text-xs px-3 py-1 hover:bg-red-50 dark:hover:bg-red-950/50 rounded-md transition-colors disabled:opacity-40 cursor-pointer"
-                                                >
-                                                   <Trash2 className="w-4 h-4 inline mr-1" /> Excluir Vínculo
-                                                </button>
-                                            </td>
-                                        </tr>
-                                      );
-                                  })}
-                               </tbody>
-                            </table></div>
-                        )}
-                    </div>
-                 </div>
-
-            </section>
+                          return (
+                            <tr
+                              key={u.id}
+                              className="hover:bg-bg-secondary/50 transition-colors"
+                            >
+                              <td className="px-5 py-4">
+                                <div className="font-semibold text-text-primary flex items-center gap-2">
+                                  <span>{u.name}</span>
+                                  {isSelf && (
+                                    <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-blue-50 dark:bg-blue-950 text-blue-800 dark:text-blue-200 border border-blue-200 dark:border-blue-800">
+                                      Você
+                                    </span>
+                                  )}
+                                </div>
+                                {isGoogleLinked && u.email ? (
+                                  <div className="text-xs font-mono text-emerald-800 dark:text-emerald-300 mt-0.5">
+                                    {u.email}
+                                  </div>
+                                ) : (
+                                  <div className="text-xs text-amber-800 dark:text-amber-300 mt-0.5">
+                                    Cadastro legado — aguardando 1º login via Google
+                                  </div>
+                                )}
+                              </td>
+                              <td className="px-5 py-4">
+                                <select
+                                  value={u.role}
+                                  disabled={isSelf || updatingRoleUid === u.id}
+                                  onChange={(e) =>
+                                    handleUpdateUserRole(
+                                      u,
+                                      e.target.value as "professor" | "secretario" | "admin"
+                                    )
+                                  }
+                                  aria-label={`Perfil de ${u.name}`}
+                                  className="min-h-[38px] text-xs font-semibold px-2.5 py-1.5 rounded-xl bg-bg-surface border border-border-default text-text-primary outline-none focus:border-border-focus disabled:opacity-60 cursor-pointer"
+                                >
+                                  <option value="professor">Professor(a)</option>
+                                  <option value="secretario">Secretário(a)</option>
+                                  <option value="admin">Coordenador(a)</option>
+                                </select>
+                              </td>
+                              <td className="px-5 py-4 text-right">
+                                <button
+                                  type="button"
+                                  disabled={isSelf}
+                                  onClick={() => handleDeleteUser(u)}
+                                  className="text-red-800 dark:text-red-200 font-semibold text-xs px-3 py-1.5 hover:bg-red-50 dark:hover:bg-red-950/60 rounded-lg border border-transparent hover:border-red-200 dark:hover:border-red-800 transition-colors disabled:opacity-50 cursor-pointer"
+                                >
+                                  <Trash2 className="w-4 h-4 inline mr-1" /> Excluir Vínculo
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            </div>
+          </section>
         </div>
-      </main>
-    </div>
+      </div>
+    </AppShell>
   );
 }

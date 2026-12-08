@@ -25,7 +25,13 @@ test.describe("AgendaLab E2E Smoke & Critical Flows", () => {
     await assertNoHorizontalOverflow(page);
 
     await page.goto("/logs");
-    await expect(page.getByText(/Histórico/i).first()).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: /Histórico e Ranking/i })
+    ).toBeVisible();
+    await page.getByRole("button", { name: /Ranking Geral/i }).click();
+    await expect(
+      page.getByRole("heading", { name: /Classificação Geral de Utilização/i })
+    ).toBeVisible();
     await assertNoHorizontalOverflow(page);
 
     await page.goto("/privacidade");
@@ -98,7 +104,9 @@ test.describe("AgendaLab E2E Smoke & Critical Flows", () => {
     await adminPage.goto("/admin?stagingPreview=1");
 
     await expect(adminPage.getByTestId("staging-banner")).toBeVisible();
-    await expect(adminPage.getByText(/Coordenação/i).first()).toBeVisible();
+    await expect(
+      adminPage.getByText(/Coordenação/i).filter({ visible: true }).first()
+    ).toBeVisible();
     await assertNoHorizontalOverflow(adminPage);
 
     await adminPage.getByRole("button", { name: "6 aulas" }).click();

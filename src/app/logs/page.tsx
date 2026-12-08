@@ -3,8 +3,10 @@
 export const dynamic = "force-dynamic";
 
 import { useEffect, useState, useMemo } from "react";
+import { useRouter } from "next/navigation";
 import { collection, query, orderBy, limit, onSnapshot } from "firebase/firestore";
-import { db } from "@/lib/firebase";
+import { signOut } from "firebase/auth";
+import { auth, db } from "@/lib/firebase";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import {
@@ -22,7 +24,7 @@ import {
   Download,
 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
-import { Header } from "@/components/Header";
+import { AppShell } from "@/components/AppShell";
 import { AuditBadge, getAuditMeta } from "@/components/AuditBadge";
 import { LABORATORIES, type Laboratory } from "@/constants/laboratories";
 import * as XLSX from "xlsx";
@@ -73,6 +75,7 @@ interface ProfessorRank {
 
 export default function LogsPage() {
   const { user } = useAuth();
+  const router = useRouter();
   const [logs, setLogs] = useState<LogEntry[]>([]);
   const [schedules, setSchedules] = useState<ScheduleDoc[]>([]);
   const [loading, setLoading] = useState(true);
@@ -353,71 +356,72 @@ export default function LogsPage() {
 
   const maxRankHours = professorRanking[0]?.totalHours || 1;
 
-  // Global ranking quick stats
   const totalBookedHours = useMemo(() => {
     return professorRanking.reduce((acc, p) => acc + p.totalHours, 0);
   }, [professorRanking]);
 
-  return (
-    <div className="min-h-screen bg-gray-50 dark:bg-gray-950 flex flex-col transition-colors">
-      {/* HEADER */}
-      <Header
-        currentRoute="/logs"
-        title="Central de Transparência & Ranking"
-        subtitle="Histórico de Agendamentos"
-        user={user}
-        showBack
-        backHref="/dashboard"
-      />
+  const handleLogout = async () => {
+    await signOut(auth);
+    router.push("/");
+  };
 
-      {/* MAIN CONTENT */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-6 space-y-5 sm:space-y-6">
-        
-        {/* TABS NAVIGATION */}
-        <div className="flex items-center justify-between flex-wrap gap-3 bg-white dark:bg-gray-900 p-1.5 sm:p-2 rounded-2xl shadow-xs border border-gray-200 dark:border-gray-800 transition-colors">
-          <div className="grid grid-cols-2 gap-1.5 sm:gap-2 w-full sm:w-auto">
+  return (
+    <AppShell
+      currentRoute="/logs"
+      title="Histórico e Ranking"
+      subtitle="Registro em tempo real e utilização dos laboratórios"
+      user={user}
+      onLogout={user ? handleLogout : undefined}
+    >
+      <div className="space-y-5">
+        {/* TABS NAVIGATION & EXPORT */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-bg-surface p-2 rounded-2xl border border-border-default transition-colors">
+          <div
+            role="group"
+            aria-label="Alternar visualização de histórico ou ranking"
+            className="grid grid-cols-2 gap-1.5 w-full sm:w-auto"
+          >
             <button
               type="button"
+              aria-pressed={activeTab === "timeline"}
               onClick={() => setActiveTab("timeline")}
-              className={`flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-5 py-2.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all text-center ${
+              className={`min-h-[44px] flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
                 activeTab === "timeline"
-                  ? "bg-emerald-600 text-white shadow-md shadow-emerald-600/20 scale-[1.01]"
-                  : "text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-white"
+                  ? "bg-text-primary text-text-inverse"
+                  : "text-text-secondary hover:bg-bg-secondary hover:text-text-primary"
               }`}
             >
-              <History className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+              <History className="w-4 h-4 shrink-0" />
               <span className="truncate">Linha do Tempo</span>
             </button>
 
             <button
               type="button"
+              aria-pressed={activeTab === "ranking"}
               onClick={() => setActiveTab("ranking")}
-              className={`flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-5 py-2.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all text-center ${
+              className={`min-h-[44px] flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
                 activeTab === "ranking"
-                  ? "bg-amber-500 text-white shadow-md shadow-amber-500/20 scale-[1.01]"
-                  : "text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-white"
+                  ? "bg-text-primary text-text-inverse"
+                  : "text-text-secondary hover:bg-bg-secondary hover:text-text-primary"
               }`}
             >
-              <Trophy className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-200 shrink-0" />
-              <span className="truncate">🏆 Ranking Geral</span>
+              <Trophy className="w-4 h-4 shrink-0" />
+              <span className="truncate">Ranking Geral</span>
             </button>
           </div>
 
-          <div className="flex items-center gap-2.5">
-            <div className="hidden md:flex items-center gap-2 text-xs font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 px-3 py-1.5 rounded-full border border-emerald-100 dark:border-emerald-800">
-              <span className="relative flex h-2 w-2">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
-              </span>
-              Atualização em Tempo Real
+          <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2.5">
+            <div className="hidden md:inline-flex items-center gap-2 text-xs font-semibold text-emerald-800 dark:text-emerald-200 bg-emerald-50 dark:bg-emerald-950/70 px-3 py-1.5 rounded-full border border-emerald-200 dark:border-emerald-800">
+              <span className="w-2 h-2 rounded-full bg-emerald-600 dark:bg-emerald-400" />
+              <span>Tempo Real</span>
             </div>
 
             <button
               type="button"
               onClick={handleExportToExcel}
-              className="flex items-center gap-1.5 px-4 py-2 bg-emerald-600 dark:bg-emerald-700 hover:bg-emerald-700 dark:hover:bg-emerald-600 text-white rounded-xl text-[11px] sm:text-xs font-bold transition-all active:scale-95 shadow-md shadow-emerald-600/10 cursor-pointer"
+              className="min-h-[44px] flex items-center gap-2 px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-semibold transition-colors cursor-pointer w-full sm:w-auto justify-center"
             >
-              <Download className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 text-white" />
+              <Download className="w-4 h-4 shrink-0" />
               <span>Exportar Planilha</span>
             </button>
           </div>
@@ -425,56 +429,73 @@ export default function LogsPage() {
 
         {/* TAB 1: TIMELINE OF ACTIONS */}
         {activeTab === "timeline" && (
-          <div className="bg-white dark:bg-gray-900 rounded-3xl shadow-sm border border-gray-200 dark:border-gray-800 overflow-hidden transition-colors">
-            <div className="px-6 py-5 border-b border-gray-100 dark:border-gray-800 bg-gray-50/70 dark:bg-gray-800/60 flex items-center justify-between">
-              <h2 className="text-xs font-bold text-gray-600 dark:text-gray-300 uppercase tracking-widest">
+          <section
+            aria-label="Linha do tempo de ações"
+            className="bg-bg-surface rounded-2xl border border-border-default overflow-hidden transition-colors"
+          >
+            <div className="px-4 sm:px-6 py-4 border-b border-border-default bg-bg-secondary/60 flex items-center justify-between gap-2">
+              <h2 className="text-xs font-semibold text-text-secondary uppercase tracking-wider">
                 Últimos 100 Registros de Atividade
               </h2>
-              <span className="text-xs text-gray-500 dark:text-gray-400 font-semibold">{logs.length} registros</span>
+              <span className="text-xs text-text-secondary font-semibold">
+                {logs.length} {logs.length === 1 ? "registro" : "registros"}
+              </span>
             </div>
 
-            <div className="divide-y divide-gray-50 dark:divide-gray-800">
+            <div className="divide-y divide-border-default">
               {loading ? (
-                <div className="p-20 flex flex-col items-center justify-center gap-4">
-                  <div className="w-10 h-10 border-4 border-emerald-100 border-t-emerald-600 rounded-full animate-spin"></div>
-                  <p className="text-sm font-medium text-gray-400 dark:text-gray-500">Carregando histórico...</p>
+                <div className="p-16 flex flex-col items-center justify-center gap-3">
+                  <div className="w-8 h-8 border-4 border-border-default border-t-text-primary rounded-full animate-spin" />
+                  <p className="text-sm font-medium text-text-secondary">
+                    Carregando histórico...
+                  </p>
                 </div>
               ) : logs.length === 0 ? (
-                <div className="p-20 text-center">
-                  <div className="bg-gray-50 dark:bg-gray-800 w-16 h-16 rounded-2xl flex items-center justify-center mx-auto mb-4 border border-gray-100 dark:border-gray-700">
-                    <Clock className="w-8 h-8 text-gray-300 dark:text-gray-600" />
+                <div className="p-16 text-center">
+                  <div className="bg-bg-secondary w-14 h-14 rounded-2xl flex items-center justify-center mx-auto mb-3 border border-border-default">
+                    <Clock className="w-7 h-7 text-text-secondary" />
                   </div>
-                  <h3 className="text-gray-900 dark:text-white font-bold">Nenhum registro encontrado</h3>
-                  <p className="text-gray-500 dark:text-gray-400 text-sm mt-1">As ações aparecerão aqui assim que ocorrerem.</p>
+                  <h3 className="text-text-primary font-semibold">
+                    Nenhum registro encontrado
+                  </h3>
+                  <p className="text-text-secondary text-sm mt-1">
+                    As ações aparecerão aqui assim que ocorrerem.
+                  </p>
                 </div>
               ) : (
-                <div className="p-4 sm:p-8 space-y-6">
+                <div className="p-4 sm:p-6 space-y-5">
                   {logs.map((log, index) => {
                     const isLast = index === logs.length - 1;
                     const date = log.timestamp?.toDate ? log.timestamp.toDate() : null;
-                    const formattedDate = date ? format(date, "dd 'de' MMMM", { locale: ptBR }) : "";
+                    const formattedDate = date
+                      ? format(date, "dd 'de' MMMM", { locale: ptBR })
+                      : "";
 
                     const prevLog = index > 0 ? logs[index - 1] : null;
-                    const prevDate = prevLog?.timestamp?.toDate ? prevLog.timestamp.toDate() : null;
+                    const prevDate = prevLog?.timestamp?.toDate
+                      ? prevLog.timestamp.toDate()
+                      : null;
                     const showDateHeader =
                       index === 0 ||
-                      (prevDate && date && format(prevDate, "yyyy-MM-dd") !== format(date, "yyyy-MM-dd"));
+                      (prevDate &&
+                        date &&
+                        format(prevDate, "yyyy-MM-dd") !== format(date, "yyyy-MM-dd"));
 
                     return (
-                      <div key={log.id} className="space-y-6">
+                      <div key={log.id} className="space-y-4">
                         {showDateHeader && (
-                          <div className="flex items-center gap-4 py-4">
-                            <div className="h-px flex-1 bg-gray-100 dark:bg-gray-800"></div>
-                            <span className="text-[11px] font-bold text-gray-400 dark:text-gray-500 uppercase tracking-widest flex items-center gap-2">
+                          <div className="flex items-center gap-3 py-2">
+                            <div className="h-px flex-1 bg-border-default" />
+                            <span className="text-xs font-semibold text-text-secondary uppercase tracking-wider flex items-center gap-1.5">
                               <CalendarDays className="w-3.5 h-3.5" /> {formattedDate}
                             </span>
-                            <div className="h-px flex-1 bg-gray-100 dark:bg-gray-800"></div>
+                            <div className="h-px flex-1 bg-border-default" />
                           </div>
                         )}
 
-                        <div className="group relative flex gap-4">
+                        <div className="group relative flex gap-3.5">
                           {!isLast && (
-                            <div className="absolute left-[1.125rem] top-10 bottom-[-1.5rem] w-px bg-gray-100 dark:bg-gray-800 group-last:hidden"></div>
+                            <div className="absolute left-[1.125rem] top-10 bottom-[-1.25rem] w-px bg-border-default group-last:hidden" />
                           )}
 
                           {(() => {
@@ -484,25 +505,27 @@ export default function LogsPage() {
                             return (
                               <>
                                 <div
-                                  className={`relative z-10 w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 shadow-xs border ${meta.iconBgClass}`}
+                                  className={`relative z-10 w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border ${meta.iconBgClass}`}
                                 >
                                   <ActionIcon className="w-4 h-4" />
                                 </div>
 
-                                <div className="flex-1 pt-1 pb-2">
+                                <div className="flex-1 min-w-0 pt-0.5 pb-1">
                                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 mb-1">
-                                    <div className="flex items-center gap-2">
-                                      <span className="text-sm font-bold text-gray-900 dark:text-white">{log.professorName}</span>
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      <span className="text-sm font-semibold text-text-primary">
+                                        {log.professorName}
+                                      </span>
                                       <AuditBadge action={log.action} size="xs" />
                                     </div>
-                                    <span className="text-xs font-medium text-gray-400 dark:text-gray-500 flex items-center gap-1">
-                                      <Clock className="w-3 h-3" />{" "}
+                                    <span className="text-xs font-medium text-text-muted flex items-center gap-1 shrink-0">
+                                      <Clock className="w-3.5 h-3.5" />
                                       {log.timestamp && log.timestamp.toDate
                                         ? format(log.timestamp.toDate(), "HH:mm:ss")
                                         : "--:--"}
                                     </span>
                                   </div>
-                                  <p className="text-sm text-gray-600 dark:text-gray-300 leading-relaxed font-medium">
+                                  <p className="text-sm text-text-secondary leading-relaxed">
                                     {formatLogText(log)}
                                   </p>
                                 </div>
@@ -516,109 +539,139 @@ export default function LogsPage() {
                 </div>
               )}
             </div>
-          </div>
+          </section>
         )}
 
         {/* TAB 2: RANKING OF PROFESSORS */}
         {activeTab === "ranking" && (
-          <div className="space-y-6">
-            
+          <div className="space-y-5">
             {/* QUICK STATS CARDS */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <div className="bg-white dark:bg-gray-900 p-5 rounded-3xl border border-gray-200 dark:border-gray-800 shadow-xs flex items-center gap-3.5 transition-colors">
-                <div className="p-3 bg-amber-50 dark:bg-amber-950/60 rounded-2xl text-amber-600 dark:text-amber-400 border border-amber-100 dark:border-amber-800 shrink-0">
-                  <Trophy className="w-6 h-6" />
+              <div className="bg-bg-surface p-5 rounded-2xl border border-border-default flex items-center gap-3.5">
+                <div className="p-3 bg-amber-50 dark:bg-amber-950/70 rounded-xl text-amber-800 dark:text-amber-200 border border-amber-200 dark:border-amber-800 shrink-0">
+                  <Trophy className="w-5 h-5" />
                 </div>
                 <div className="flex-1 min-w-0">
-                  <span className="text-xs font-bold text-gray-400 dark:text-gray-500 uppercase tracking-wider block">Líder do Ranking</span>
-                  <p 
-                    className="text-sm sm:text-base font-extrabold text-gray-900 dark:text-white truncate leading-tight my-0.5" 
+                  <span className="text-xs font-semibold text-text-secondary uppercase tracking-wider block">
+                    Líder do Ranking
+                  </span>
+                  <p
+                    className="text-sm sm:text-base font-bold text-text-primary truncate leading-tight my-0.5"
                     title={professorRanking[0]?.name || "Nenhum ainda"}
                   >
                     {professorRanking[0]?.name || "Nenhum ainda"}
                   </p>
-                  <span className="text-xs font-bold text-amber-600 dark:text-amber-400 block">
-                    {professorRanking[0]?.totalHours || 0} {professorRanking[0]?.totalHours === 1 ? "aula reservada" : "aulas reservadas"}
+                  <span className="text-xs font-semibold text-amber-800 dark:text-amber-300 block">
+                    {professorRanking[0]?.totalHours || 0}{" "}
+                    {professorRanking[0]?.totalHours === 1
+                      ? "aula reservada"
+                      : "aulas reservadas"}
                   </span>
                 </div>
               </div>
 
-              <div className="bg-white dark:bg-gray-900 p-5 rounded-3xl border border-gray-200 dark:border-gray-800 shadow-xs flex items-center gap-3.5 transition-colors">
-                <div className="p-3 bg-blue-50 dark:bg-blue-950/60 rounded-2xl text-blue-600 dark:text-blue-400 border border-blue-100 dark:border-blue-800 shrink-0">
-                  <BarChart3 className="w-6 h-6" />
+              <div className="bg-bg-surface p-5 rounded-2xl border border-border-default flex items-center gap-3.5">
+                <div className="p-3 bg-blue-50 dark:bg-blue-950/70 rounded-xl text-blue-800 dark:text-blue-200 border border-blue-200 dark:border-blue-800 shrink-0">
+                  <BarChart3 className="w-5 h-5" />
                 </div>
                 <div className="flex-1 min-w-0">
-                  <span className="text-xs font-bold text-gray-400 dark:text-gray-500 uppercase tracking-wider block">Total de Aulas</span>
-                  <p className="text-xl font-extrabold text-gray-900 dark:text-white leading-tight my-0.5">{totalBookedHours} {totalBookedHours === 1 ? "aula" : "aulas"}</p>
-                  <span className="text-xs font-medium text-gray-500 dark:text-gray-400 block">em toda a história</span>
+                  <span className="text-xs font-semibold text-text-secondary uppercase tracking-wider block">
+                    Total de Aulas
+                  </span>
+                  <p className="text-xl font-bold text-text-primary leading-tight my-0.5">
+                    {totalBookedHours} {totalBookedHours === 1 ? "aula" : "aulas"}
+                  </p>
+                  <span className="text-xs font-medium text-text-muted block">
+                    em toda a história
+                  </span>
                 </div>
               </div>
 
-              <div className="bg-white dark:bg-gray-900 p-5 rounded-3xl border border-gray-200 dark:border-gray-800 shadow-xs flex items-center gap-3.5 transition-colors">
-                <div className="p-3 bg-emerald-50 dark:bg-emerald-950/60 rounded-2xl text-emerald-600 dark:text-emerald-400 border border-emerald-100 dark:border-emerald-800 shrink-0">
-                  <Users className="w-6 h-6" />
+              <div className="bg-bg-surface p-5 rounded-2xl border border-border-default flex items-center gap-3.5">
+                <div className="p-3 bg-emerald-50 dark:bg-emerald-950/70 rounded-xl text-emerald-800 dark:text-emerald-200 border border-emerald-200 dark:border-emerald-800 shrink-0">
+                  <Users className="w-5 h-5" />
                 </div>
                 <div className="flex-1 min-w-0">
-                  <span className="text-xs font-bold text-gray-400 dark:text-gray-500 uppercase tracking-wider block">Professores Engajados</span>
-                  <p className="text-xl font-extrabold text-gray-900 dark:text-white leading-tight my-0.5">{professorRanking.length} docentes</p>
-                  <span className="text-xs font-medium text-gray-500 dark:text-gray-400 block">utilizando laboratórios</span>
+                  <span className="text-xs font-semibold text-text-secondary uppercase tracking-wider block">
+                    Professores Engajados
+                  </span>
+                  <p className="text-xl font-bold text-text-primary leading-tight my-0.5">
+                    {professorRanking.length} docentes
+                  </p>
+                  <span className="text-xs font-medium text-text-muted block">
+                    utilizando laboratórios
+                  </span>
                 </div>
               </div>
             </div>
 
             {/* TOP 3 PODIUM */}
             {professorRanking.length >= 2 && (
-              <div className="bg-gradient-to-b from-gray-900 to-gray-800 dark:from-gray-900 dark:to-gray-950 border border-gray-800 rounded-3xl p-6 sm:p-8 text-white shadow-xl">
-                <div className="text-center mb-8 space-y-1">
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
-                    <Flame className="w-3.5 h-3.5 text-amber-400" /> Pódio de Destaque
+              <div className="bg-zinc-900 border border-zinc-700 rounded-2xl p-6 text-white">
+                <div className="text-center mb-6 space-y-1">
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-amber-400/20 text-amber-200 border border-amber-400/40">
+                    <Flame className="w-3.5 h-3.5 text-amber-300" /> Pódio de Destaque
                   </span>
-                  <h3 className="text-lg font-bold text-white tracking-tight">Top 3 Professores Mais Ativos</h3>
+                  <h3 className="text-lg font-bold text-white tracking-tight">
+                    Top 3 Professores Mais Ativos
+                  </h3>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-end max-w-4xl mx-auto">
-                  {/* 2nd PLACE (SILVER) */}
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-end max-w-4xl mx-auto">
+                  {/* 2nd PLACE */}
                   {professorRanking[1] && (
-                    <div className="order-2 md:order-1 bg-white/5 backdrop-blur-sm border border-white/10 rounded-3xl p-5 text-center flex flex-col items-center relative hover:bg-white/10 transition-all">
-                      <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-slate-200 to-slate-400 text-gray-900 font-black text-lg flex items-center justify-center shadow-lg mb-3">
+                    <div className="order-2 md:order-1 bg-zinc-800/80 border border-zinc-700 rounded-2xl p-5 text-center flex flex-col items-center">
+                      <div className="w-11 h-11 rounded-xl bg-zinc-200 text-zinc-950 font-bold text-base flex items-center justify-center mb-3">
                         2º
                       </div>
-                      <Medal className="w-6 h-6 text-slate-300 mb-2" />
-                      <h4 className="font-bold text-sm text-white line-clamp-1">{professorRanking[1].name}</h4>
-                      <p className="text-2xl font-black text-slate-200 mt-1">{professorRanking[1].totalHours} aulas</p>
-                      <span className="text-[11px] text-gray-400 font-medium">
+                      <Medal className="w-5 h-5 text-zinc-200 mb-1.5" />
+                      <h4 className="font-semibold text-sm text-white line-clamp-1">
+                        {professorRanking[1].name}
+                      </h4>
+                      <p className="text-2xl font-bold text-white mt-1">
+                        {professorRanking[1].totalHours} aulas
+                      </p>
+                      <span className="text-xs text-zinc-300 font-medium">
                         {professorRanking[1].totalReservations} reservas
                       </span>
                     </div>
                   )}
 
-                  {/* 1st PLACE (GOLD) */}
+                  {/* 1st PLACE */}
                   {professorRanking[0] && (
-                    <div className="order-1 md:order-2 bg-gradient-to-b from-amber-500/20 to-amber-600/10 border-2 border-amber-400/50 rounded-3xl p-6 text-center flex flex-col items-center relative shadow-2xl scale-105 hover:scale-110 transition-transform">
-                      <div className="absolute -top-3.5 bg-amber-500 text-gray-950 px-3 py-0.5 rounded-full text-xs font-black uppercase tracking-wider flex items-center gap-1 shadow-md">
+                    <div className="order-1 md:order-2 bg-zinc-800 border-2 border-amber-400 rounded-2xl p-6 text-center flex flex-col items-center relative">
+                      <div className="bg-amber-400 text-zinc-950 px-3 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider flex items-center gap-1 mb-3">
                         <Trophy className="w-3.5 h-3.5" /> Campeão
                       </div>
-                      <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-yellow-300 via-amber-400 to-yellow-500 text-gray-950 font-black text-xl flex items-center justify-center shadow-lg shadow-amber-500/30 mb-3 mt-2">
+                      <div className="w-12 h-12 rounded-xl bg-amber-300 text-zinc-950 font-bold text-lg flex items-center justify-center mb-2.5">
                         1º
                       </div>
-                      <h4 className="font-extrabold text-base text-amber-300 line-clamp-1">{professorRanking[0].name}</h4>
-                      <p className="text-3xl font-black text-white mt-1">{professorRanking[0].totalHours} aulas</p>
-                      <span className="text-xs text-amber-200/80 font-semibold">
+                      <h4 className="font-bold text-base text-amber-200 line-clamp-1">
+                        {professorRanking[0].name}
+                      </h4>
+                      <p className="text-3xl font-bold text-white mt-1">
+                        {professorRanking[0].totalHours} aulas
+                      </p>
+                      <span className="text-xs text-zinc-200 font-medium">
                         {professorRanking[0].totalReservations} reservas realizadas
                       </span>
                     </div>
                   )}
 
-                  {/* 3rd PLACE (BRONZE) */}
+                  {/* 3rd PLACE */}
                   {professorRanking[2] && (
-                    <div className="order-3 md:order-3 bg-white/5 backdrop-blur-sm border border-white/10 rounded-3xl p-5 text-center flex flex-col items-center relative hover:bg-white/10 transition-all">
-                      <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-amber-600 to-amber-800 text-white font-black text-lg flex items-center justify-center shadow-lg mb-3">
+                    <div className="order-3 md:order-3 bg-zinc-800/80 border border-zinc-700 rounded-2xl p-5 text-center flex flex-col items-center">
+                      <div className="w-11 h-11 rounded-xl bg-amber-200 text-zinc-950 font-bold text-base flex items-center justify-center mb-3">
                         3º
                       </div>
-                      <Award className="w-6 h-6 text-amber-600 mb-2" />
-                      <h4 className="font-bold text-sm text-white line-clamp-1">{professorRanking[2].name}</h4>
-                      <p className="text-2xl font-black text-amber-400 mt-1">{professorRanking[2].totalHours} aulas</p>
-                      <span className="text-[11px] text-gray-400 font-medium">
+                      <Award className="w-5 h-5 text-amber-300 mb-1.5" />
+                      <h4 className="font-semibold text-sm text-white line-clamp-1">
+                        {professorRanking[2].name}
+                      </h4>
+                      <p className="text-2xl font-bold text-amber-200 mt-1">
+                        {professorRanking[2].totalHours} aulas
+                      </p>
+                      <span className="text-xs text-zinc-300 font-medium">
                         {professorRanking[2].totalReservations} reservas
                       </span>
                     </div>
@@ -627,150 +680,209 @@ export default function LogsPage() {
               </div>
             )}
 
-            {/* FULL RANKING TABLE */}
-            <div className="bg-white dark:bg-gray-900 rounded-3xl shadow-sm border border-gray-200 dark:border-gray-800 overflow-hidden transition-colors">
-              <div className="p-6 border-b border-gray-100 dark:border-gray-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-gray-50/70 dark:bg-gray-800/60">
+            {/* FULL RANKING TABLE & MOBILE CARDS */}
+            <section className="bg-bg-surface rounded-2xl border border-border-default overflow-hidden transition-colors">
+              <div className="p-4 sm:p-6 border-b border-border-default flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-bg-secondary/60">
                 <div>
-                  <h3 className="text-base font-bold text-gray-900 dark:text-white">Classificação Geral de Utilização</h3>
-                  <p className="text-xs text-gray-600 dark:text-gray-300">Ordenado pelo total de aulas reservadas</p>
+                  <h3 className="text-base font-semibold text-text-primary">
+                    Classificação Geral de Utilização
+                  </h3>
+                  <p className="text-xs text-text-secondary">
+                    Ordenado pelo total de aulas reservadas
+                  </p>
                 </div>
 
                 {/* SEARCH INPUT */}
                 <div className="relative min-w-[240px]">
-                  <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <label htmlFor="logs-ranking-search" className="sr-only">
+                    Buscar professor no ranking
+                  </label>
+                  <Search className="w-4 h-4 text-text-secondary absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
+                    id="logs-ranking-search"
                     type="text"
                     placeholder="Buscar professor..."
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    className="w-full text-xs pl-9 pr-3 py-2 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl text-gray-900 dark:text-white placeholder:text-gray-400 dark:placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500"
+                    className="w-full min-h-[44px] text-xs pl-9 pr-3 py-2 bg-bg-surface border border-border-default rounded-xl text-text-primary placeholder:text-text-muted focus:outline-none focus:border-border-focus"
                   />
                 </div>
               </div>
 
               {filteredRanking.length === 0 ? (
                 <div className="p-16 text-center">
-                  <p className="text-sm font-medium text-gray-400 dark:text-gray-500">Nenhum professor encontrado para esta busca.</p>
+                  <p className="text-sm font-medium text-text-secondary">
+                    Nenhum professor encontrado para esta busca.
+                  </p>
                 </div>
               ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm text-left">
-                    <thead className="bg-gray-50 dark:bg-gray-800/90 text-gray-600 dark:text-gray-300 text-[11px] font-bold uppercase tracking-wider border-b border-gray-100 dark:border-gray-700">
-                      <tr>
-                        <th className="px-6 py-3.5 text-center w-16">Posição</th>
-                        <th className="px-6 py-3.5">Professor</th>
-                        <th className="px-6 py-3.5">Volume de Aulas Agendadas</th>
-                        <th className="px-6 py-3.5">Distribuição por Laboratório</th>
-                        <th className="px-6 py-3.5 text-center">Salas c/ TV</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-                      {filteredRanking.map((p) => {
-                        const originalPos = professorRanking.findIndex((x) => x.name === p.name) + 1;
-                        const percentage = Math.round((p.totalHours / maxRankHours) * 100);
+                <>
+                  {/* Desktop table */}
+                  <div className="hidden md:block overflow-x-auto">
+                    <table className="w-full text-sm text-left">
+                      <thead className="bg-bg-secondary text-text-secondary text-xs font-semibold uppercase tracking-wider border-b border-border-default">
+                        <tr>
+                          <th className="px-6 py-3.5 text-center w-20">Posição</th>
+                          <th className="px-6 py-3.5">Professor</th>
+                          <th className="px-6 py-3.5">Volume de Aulas</th>
+                          <th className="px-6 py-3.5">Distribuição por Laboratório</th>
+                          <th className="px-6 py-3.5 text-center">Salas c/ TV</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-border-default">
+                        {filteredRanking.map((p) => {
+                          const originalPos =
+                            professorRanking.findIndex((x) => x.name === p.name) + 1;
+                          const percentage = Math.round(
+                            (p.totalHours / maxRankHours) * 100
+                          );
 
-                        return (
-                          <tr key={p.name} className="hover:bg-gray-50/80 dark:hover:bg-gray-800/50 transition-colors">
-                            {/* POSITION BADGE */}
-                            <td className="px-6 py-4 text-center">
-                              {originalPos === 1 ? (
-                                <span className="inline-flex items-center justify-center w-7 h-7 rounded-xl bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-300 font-black text-xs border border-amber-200 dark:border-amber-800">
-                                  🥇 1º
-                                </span>
-                              ) : originalPos === 2 ? (
-                                <span className="inline-flex items-center justify-center w-7 h-7 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-black text-xs border border-slate-200 dark:border-slate-700">
-                                  🥈 2º
-                                </span>
-                              ) : originalPos === 3 ? (
-                                <span className="inline-flex items-center justify-center w-7 h-7 rounded-xl bg-amber-50 dark:bg-amber-950/60 text-amber-900 dark:text-amber-300 font-black text-xs border border-amber-200 dark:border-amber-800">
-                                  🥉 3º
-                                </span>
-                              ) : (
-                                <span className="text-xs font-bold text-gray-400 dark:text-gray-500">
-                                  #{originalPos}
-                                </span>
-                              )}
-                            </td>
-
-                            {/* PROFESSOR NAME */}
-                            <td className="px-6 py-4 max-w-[260px]">
-                              <div className="flex items-center gap-3">
-                                <div className="w-8 h-8 rounded-xl bg-indigo-50 dark:bg-indigo-950/80 border border-indigo-100 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 flex items-center justify-center font-bold text-xs shrink-0">
-                                  {p.name.charAt(0).toUpperCase()}
-                                </div>
-                                <div className="flex-1 min-w-0">
-                                  <span className="font-bold text-gray-900 dark:text-white block truncate" title={p.name}>{p.name}</span>
-                                  <span className="text-[11px] text-gray-400 dark:text-gray-500 font-medium">
-                                    {p.totalReservations} {p.totalReservations === 1 ? "reserva" : "reservas"}
+                          return (
+                            <tr
+                              key={p.name}
+                              className="hover:bg-bg-secondary/50 transition-colors"
+                            >
+                              <td className="px-6 py-4 text-center">
+                                {originalPos <= 3 ? (
+                                  <span className="inline-flex items-center justify-center px-2.5 py-1 rounded-lg bg-amber-100 dark:bg-amber-950/80 text-amber-900 dark:text-amber-200 font-bold text-xs border border-amber-300 dark:border-amber-700">
+                                    {originalPos}º
                                   </span>
-                                </div>
-                              </div>
-                            </td>
+                                ) : (
+                                  <span className="text-xs font-semibold text-text-secondary">
+                                    #{originalPos}
+                                  </span>
+                                )}
+                              </td>
 
-                            {/* PROGRESS BAR & TOTAL */}
-                            <td className="px-6 py-4 min-w-[180px]">
-                              <div className="space-y-1">
-                                <div className="flex items-center justify-between text-xs">
-                                  <span className="font-extrabold text-gray-900 dark:text-white">{p.totalHours} {p.totalHours === 1 ? "aula" : "aulas"}</span>
-                                  <span className="text-gray-400 dark:text-gray-500 font-semibold">{percentage}% do líder</span>
-                                </div>
-                                <div className="w-full bg-gray-100 dark:bg-gray-800 rounded-full h-2 overflow-hidden">
-                                  <div
-                                    className="bg-amber-500 h-full rounded-full transition-all duration-500"
-                                    style={{ width: `${percentage}%` }}
-                                  />
-                                </div>
-                              </div>
-                            </td>
-
-                            {/* LABS DISTRIBUTION */}
-                            <td className="px-6 py-4">
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                {LABORATORIES.map((lab) => {
-                                  const hours = p.labHours[lab.id] || 0;
-                                  if (hours === 0) return null;
-                                  const Icon = lab.icon;
-
-                                  return (
+                              <td className="px-6 py-4 max-w-[260px]">
+                                <div className="flex items-center gap-3">
+                                  <div className="w-8 h-8 rounded-lg bg-bg-secondary border border-border-default text-text-primary flex items-center justify-center font-bold text-xs shrink-0">
+                                    {p.name.charAt(0).toUpperCase()}
+                                  </div>
+                                  <div className="flex-1 min-w-0">
                                     <span
-                                      key={lab.id}
-                                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold border ${lab.color.badge}`}
+                                      className="font-semibold text-text-primary block truncate"
+                                      title={p.name}
                                     >
-                                      <Icon className="w-3 h-3" /> {lab.shortName}: {hours} {hours === 1 ? "aula" : "aulas"}
+                                      {p.name}
                                     </span>
-                                  );
-                                })}
-                              </div>
-                            </td>
+                                    <span className="text-xs text-text-muted font-medium">
+                                      {p.totalReservations}{" "}
+                                      {p.totalReservations === 1 ? "reserva" : "reservas"}
+                                    </span>
+                                  </div>
+                                </div>
+                              </td>
 
-                            {/* TV BADGE */}
-                            <td className="px-6 py-4 text-center">
-                              {p.tvCount > 0 ? (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 dark:bg-indigo-950/80 text-indigo-700 dark:text-indigo-300 border border-indigo-100 dark:border-indigo-800">
-                                  <Tv className="w-3 h-3" /> {p.tvCount}x
+                              <td className="px-6 py-4 min-w-[180px]">
+                                <div className="space-y-1.5">
+                                  <div className="flex items-center justify-between text-xs">
+                                    <span className="font-semibold text-text-primary">
+                                      {p.totalHours}{" "}
+                                      {p.totalHours === 1 ? "aula" : "aulas"}
+                                    </span>
+                                    <span className="text-text-secondary font-medium">
+                                      {percentage}% do líder
+                                    </span>
+                                  </div>
+                                  <div className="w-full bg-bg-secondary rounded-full h-2 overflow-hidden border border-border-default">
+                                    <div
+                                      className="bg-text-primary h-full rounded-full transition-all duration-500"
+                                      style={{ width: `${percentage}%` }}
+                                    />
+                                  </div>
+                                </div>
+                              </td>
+
+                              <td className="px-6 py-4">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  {LABORATORIES.map((lab) => {
+                                    const hours = p.labHours[lab.id] || 0;
+                                    if (hours === 0) return null;
+                                    const Icon = lab.icon;
+
+                                    return (
+                                      <span
+                                        key={lab.id}
+                                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-semibold border ${lab.color.badge}`}
+                                      >
+                                        <Icon className="w-3 h-3" /> {lab.shortName}: {hours}
+                                      </span>
+                                    );
+                                  })}
+                                </div>
+                              </td>
+
+                              <td className="px-6 py-4 text-center">
+                                {p.tvCount > 0 ? (
+                                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-bg-secondary text-text-primary border border-border-default">
+                                    <Tv className="w-3 h-3" /> {p.tvCount}x
+                                  </span>
+                                ) : (
+                                  <span className="text-text-muted text-xs">—</span>
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {/* Mobile cards (zero horizontal overflow) */}
+                  <div className="md:hidden divide-y divide-border-default">
+                    {filteredRanking.map((p) => {
+                      const originalPos =
+                        professorRanking.findIndex((x) => x.name === p.name) + 1;
+                      const percentage = Math.round((p.totalHours / maxRankHours) * 100);
+
+                      return (
+                        <div key={`m-${p.name}`} className="p-4 space-y-2.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <span className="text-xs font-bold px-2 py-0.5 rounded-md bg-bg-secondary border border-border-default text-text-primary shrink-0">
+                                #{originalPos}
+                              </span>
+                              <span className="text-sm font-semibold text-text-primary truncate">
+                                {p.name}
+                              </span>
+                            </div>
+                            <span className="text-xs font-bold text-text-primary shrink-0">
+                              {p.totalHours} {p.totalHours === 1 ? "aula" : "aulas"}
+                            </span>
+                          </div>
+
+                          <div className="w-full bg-bg-secondary rounded-full h-1.5 overflow-hidden border border-border-default">
+                            <div
+                              className="bg-text-primary h-full rounded-full"
+                              style={{ width: `${percentage}%` }}
+                            />
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {LABORATORIES.map((lab) => {
+                              const hours = p.labHours[lab.id] || 0;
+                              if (hours === 0) return null;
+                              return (
+                                <span
+                                  key={lab.id}
+                                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold border ${lab.color.badge}`}
+                                >
+                                  {lab.shortName}: {hours}
                                 </span>
-                              ) : (
-                                <span className="text-gray-300 dark:text-gray-600 text-xs">-</span>
-                              )}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </>
               )}
-            </div>
+            </section>
           </div>
         )}
-
-      </main>
-
-      <footer className="py-8 text-center border-t border-gray-100 dark:border-gray-800 bg-white dark:bg-gray-900 transition-colors">
-        <p className="text-xs font-bold text-gray-400 dark:text-gray-500 uppercase tracking-widest">
-          AgendaLab • Transparência Pública & Gestão Escolar
-        </p>
-      </footer>
-    </div>
+      </div>
+    </AppShell>
   );
 }
