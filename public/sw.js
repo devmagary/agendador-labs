@@ -1,4 +1,4 @@
-const CACHE_NAME = "agendalab-pwa-v1";
+const CACHE_NAME = "agendalab-pwa-v2";
 const STATIC_ASSETS = [
   "/",
   "/manifest.json",
@@ -34,13 +34,14 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
 
-  // Do not intercept non-GET requests or Firebase Firestore/Auth backend calls
+  // Do not intercept non-GET requests, Firebase Auth proxy routes, or backend calls
   if (
     event.request.method !== "GET" ||
     url.origin.includes("firestore.googleapis.com") ||
     url.origin.includes("identitytoolkit.googleapis.com") ||
     url.origin.includes("firebase") ||
-    url.pathname.startsWith("/api/")
+    url.pathname.startsWith("/api/") ||
+    url.pathname.startsWith("/__/")
   ) {
     return;
   }
