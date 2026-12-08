@@ -479,9 +479,26 @@ export default function LoginPage() {
           </div>
         </div>
 
-        <p className="text-center text-[11px] text-gray-400 dark:text-gray-500 mt-5">
-          AgendaLab • Acesso restrito aos servidores do CETEP Recôncavo II Alberto Torres
-        </p>
+        <footer className="mt-5 text-center space-y-1.5">
+          <p className="text-[11px] text-gray-400 dark:text-gray-500">
+            AgendaLab • Acesso restrito aos servidores do CETEP Recôncavo II Alberto Torres
+          </p>
+          <div className="flex items-center justify-center gap-3 text-[11px] text-gray-400 dark:text-gray-500">
+            <Link
+              href="/privacidade"
+              className="hover:text-blue-600 dark:hover:text-blue-400 underline underline-offset-2 transition-colors"
+            >
+              Política de Privacidade
+            </Link>
+            <span aria-hidden="true">•</span>
+            <Link
+              href="/termos"
+              className="hover:text-blue-600 dark:hover:text-blue-400 underline underline-offset-2 transition-colors"
+            >
+              Termos de Uso
+            </Link>
+          </div>
+        </footer>
       </div>
     </div>
   );
