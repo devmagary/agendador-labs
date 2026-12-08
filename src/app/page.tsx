@@ -183,8 +183,19 @@ export default function LoginPage() {
         setError(
           "O provedor Google ainda não foi ativado no Firebase Authentication deste projeto."
         );
+      } else if (code === "auth/unauthorized-domain") {
+        const currentHost =
+          typeof window !== "undefined" ? window.location.hostname : "este domínio";
+        setError(
+          `O domínio "${currentHost}" ainda não está autorizado no Firebase Console (Authentication -> Settings -> Authorized domains).`
+        );
       } else {
-        setError("Falha ao conectar com sua conta Google. Tente novamente.");
+        console.error("[google-login] Erro no Firebase Auth:", code || err);
+        setError(
+          code
+            ? `Falha ao conectar com sua conta Google (${code}). Tente novamente.`
+            : "Falha ao conectar com sua conta Google. Tente novamente."
+        );
       }
       setLoadingAction(false);
     }
