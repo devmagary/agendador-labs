@@ -17,7 +17,7 @@ Repositório remoto oficial: `https://github.com/devmagary/agendador-labs` (`ori
 **A CADA ALTERAÇÃO** solicitada e concluída neste workspace, antes de finalizar a resposta ao usuário, você **DEVE** executar obrigatoriamente o fluxo abaixo:
 
 1. **Validar Testes e Build:**
-   - Execute `node scripts/test_business_logic.mjs` e `npm run test:password-reset`.
+   - Execute `node scripts/test_business_logic.mjs`, `node scripts/test_sigeduc_parser.mjs` e `npm run test:google-auth`.
    - Execute `npm run build` e confirme saída com código `0` (zero erros de TypeScript/ESLint/Next.js).
 2. **Inspecionar Segurança e Arquivos Modificados:**
    - Rode `git status --short` e confira o `git diff`.
@@ -59,17 +59,15 @@ Todos os laboratórios, cores, ícones e helpers (`LAB_IDS`, `LABORATORIES`, `ge
 ## 4. Papéis de Usuário e Rotas da Aplicação
 
 ### Papéis (`role`)
-- **`admin` (Coordenador Geral):** Acesso total a `/dashboard`, `/admin`, `/senhas`, `/logs`, `/calendario`. Configura regras globais, cotas isoladas/personalizadas, pré-cadastra usuários, redefine senhas de professores e secretários.
-- **`secretario` (Secretaria Escolar):** Acesso a `/dashboard` (pode agendar em nome de qualquer professor e usar override especial se habilitado em `settings/general`), `/senhas` (redefine senha apenas de `professor`), `/logs`, `/calendario`.
-- **`professor` (Docente):** Acesso a `/dashboard` (agendamento sujeito à cota e sem conflito entre laboratórios), `/change-password`, `/logs`, `/calendario`, Tour Guiado.
+- **`admin` (Coordenador Geral):** Acesso total a `/dashboard`, `/admin`, `/logs`, `/calendario`. Configura regras globais, cotas isoladas/personalizadas, exceções de e-mail fora de `@enova.educacao.ba.gov.br`, sincronização SIGEduc, alteração de perfis e gestão de usuários ativos. Também pode ser garantido via variável de ambiente `ADMIN_EMAILS`.
+- **`secretario` (Secretaria Escolar):** Acesso a `/dashboard` (pode agendar em nome de qualquer professor e usar override especial se habilitado em `settings/general`), `/logs`, `/calendario`.
+- **`professor` (Docente):** Acesso a `/dashboard` (agendamento sujeito à cota e sem conflito entre laboratórios), `/logs`, `/calendario`, Tour Guiado.
 - **Público (sem login):** Acesso de leitura a `/calendario` e `/logs`.
 
 ### Mapa de Rotas
-- `/` (`src/app/page.tsx`): Login tradicional via e-mail sintético (`<cleanUsername>@labschool.app`), provisionamento automático no 1º acesso consultando `allowed_users/{cleanUsername}` com senha padrão `"123456"`, e modal *"Esqueci minha senha"* (WhatsApp do coordenador + Secretaria).
-- `/change-password` (`src/app/change-password/page.tsx`): Troca obrigatória (`mustChangePassword: true`) ou voluntária de senha; bloqueia reutilização de `"123456"`.
+- `/` (`src/app/page.tsx`): Login exclusivo via **Google OAuth institucional** (`@enova.educacao.ba.gov.br`, `ADMIN_EMAILS` ou exceções em `allowed_emails`), validado no servidor via `POST /api/auth/google-session` com vínculo inteligente para contas legadas e lista SIGEduc.
 - `/dashboard` (`src/app/dashboard/page.tsx`): Calendário mensal, seletor de 6 laboratórios, 3 turnos (`Matutino`, `Vespertino`, `Noturno`) com 5 aulas (`1..5`), opção `hasTv`, cota semanal em tempo real e cancelamento.
-- `/admin` (`src/app/admin/page.tsx`): Configuração geral (`settings/general`), cotas personalizadas (`custom_quotas`), autorização individual/em lote (`allowed_users`), gestão de usuários ativos (`users`).
-- `/senhas` (`src/app/senhas/page.tsx`) + `POST /api/users/reset-password` (`src/app/api/users/reset-password/route.ts`): Reset de senha para `"123456"` via Firebase Admin SDK respeitando `src/lib/password-reset-policy.ts`.
+- `/admin` (`src/app/admin/page.tsx`): Configuração geral (`settings/general`), cotas personalizadas (`custom_quotas`), sincronização SIGEduc BA, liberação de exceções (`allowed_emails`), lista escolar pendente (`allowed_users`) e gestão de perfis/usuários ativos (`users`).
 - `/logs` (`src/app/logs/page.tsx`): Linha do tempo (últimos 100 logs), ranking histórico (Top 3 + tabela) e exportação `.xlsx`.
 - `/calendario` (`src/app/calendario/page.tsx`): Painel público de horários em tempo real.
 
@@ -89,8 +87,9 @@ Todos os laboratórios, cores, ícones e helpers (`LAB_IDS`, `LABORATORIES`, `ge
    - Cancelamento permitido ao dono (`professorId`), `admin` ou `secretario`, removendo o doc de `schedules` e gravando `action: "cancel"` com `cancelledScheduleSnapshot` em `logs`.
 
 ### Coleções do Firestore (`firestore.rules`)
-- **`users/{uid}`**: `{ name, role, mustChangePassword }`. Leitura autenticada; `role` protegido contra autoalteração.
-- **`allowed_users/{cleanUsername}`**: `{ name, role }`. Pré-cadastro/whitelist (deletado no 1º acesso).
+- **`users/{uid}`**: `{ name, role, email, photoURL, authProvider, mustChangePassword: false }`. Leitura para usuários registrados; criação/atualização via Admin SDK (`/api/auth/google-session`) ou `admin`.
+- **`allowed_emails/{emailLower}`**: `{ email, name, role, createdAt, createdBy }`. Exceções externas fora de `@enova.educacao.ba.gov.br` gerenciadas pelo `admin`.
+- **`allowed_users/{slug}`**: `{ name, role, source }`. Lista escolar sincronizada do SIGEduc (ou importada em lote) para vínculo automático e seleção pela Secretaria.
 - **`schedules/{id}`**: `{ professorId, professorName, laboratory, date, shift, classHours, hasTv, createdBySecretario, createdByName, createdAt }`.
 - **`logs/{id}`**: `{ professorId, professorName, action, performedBy, details, timestamp, ... }`. **Imutável** (`update`/`delete` negados).
 - **`settings/general`**: `{ weeklyQuota, usePerLabQuota, quotaPerLab, hideWeekends, secretaryQuotaOverride, updatedAt, updatedBy }`.
@@ -98,7 +97,7 @@ Todos os laboratórios, cores, ícones e helpers (`LAB_IDS`, `LABORATORIES`, `ge
 
 ---
 
-## 6. Design System & Roadmap Futuro
+## 6. Design System & Autenticação
 
 - **Design System & Componentes:** Sempre utilize os componentes modulares em `src/components/` (`Header`, `MobileDrawer`, `LabSelector`, `QuotaCard`, `RoleBadge`, `AuditBadge`, `ThemeToggle`) e siga `.gemini/skills/frontend-design-system/SKILL.md`.
-- **Evolução de Autenticação (Login com Google):** Consulte `PLANO_LOGIN_GOOGLE.md` para o plano técnico da futura migração para Google OAuth (Gmail) em modo híbrido com aprovação 1-clique por Coordenador e Secretaria.
+- **Autenticação Google Institucional:** Consulte `src/lib/google-access-policy.ts`, `src/lib/google-matching.ts` e `src/app/api/auth/google-session/route.ts` (histórico do planejamento em `PLANO_LOGIN_GOOGLE.md`).

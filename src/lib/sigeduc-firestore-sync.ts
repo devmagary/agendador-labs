@@ -1,29 +1,16 @@
 /**
  * Orquestrador server-only de sincronização entre SIGEduc BA e Firestore,
- * além de projeção segura do diretório público de acessos para a tela inicial.
+ * mantendo o cadastro escolar (`allowed_users`) atualizado para vínculo com Google OAuth
+ * e seleção pela Secretaria no agendamento.
  */
 
 import { FieldValue, Timestamp, type Firestore } from "firebase-admin/firestore";
 import type { Auth } from "firebase-admin/auth";
 import { getAdminAuth, getAdminFirestore } from "./firebase-admin";
-import { loginFromEmail } from "./password-reset-policy";
 import { fetchSigeducAlbertoTorresStaff } from "./sigeduc-sync";
 import { generateUsernameFromName, normalizeForComparison } from "./username-utils";
 
 export const SIGEDUC_SYNC_TTL_MS = 6 * 60 * 60 * 1000; // 6 horas
-
-export type DirectoryRole = "professor" | "admin" | "secretario";
-export type DirectoryAuthStatus =
-  | "pending_first_login"
-  | "pending_password_change"
-  | "authenticated";
-
-export interface PublicDirectoryEntry {
-  username: string;
-  name: string;
-  role: DirectoryRole;
-  status: DirectoryAuthStatus;
-}
 
 export interface SigeducCreatedUserSummary {
   username: string;
@@ -43,16 +30,16 @@ export interface SigeducSyncResult {
   error?: string;
 }
 
-export interface PublicDirectoryResponse {
-  entries: PublicDirectoryEntry[];
-  syncMeta: {
-    lastSyncAt: string | null;
-    stale: boolean;
-    newlyAddedCount: number;
-  };
-}
-
 let syncInFlight: Promise<SigeducSyncResult> | null = null;
+
+function loginFromLegacyEmail(email: string | undefined | null): string | null {
+  if (!email) return null;
+  const trimmed = email.trim().toLowerCase();
+  const suffix = "@labschool.app";
+  if (!trimmed.endsWith(suffix)) return null;
+  const login = trimmed.slice(0, -suffix.length);
+  return login.length > 0 ? login : null;
+}
 
 function toIsoStringOrNull(ts: unknown): string | null {
   if (ts instanceof Timestamp) {
@@ -68,22 +55,9 @@ function toIsoStringOrNull(ts: unknown): string | null {
   return null;
 }
 
-function isGenericSystemAdmin(username: string, name: string): boolean {
-  const cleanUser = username.trim().toLowerCase();
-  const normName = normalizeForComparison(name);
-  return cleanUser === "admin" || normName === "coordenador geral";
-}
-
-function normalizeRole(role: unknown): DirectoryRole {
-  if (role === "admin" || role === "secretario" || role === "professor") {
-    return role;
-  }
-  return "professor";
-}
-
 /**
- * Garante que todos os documentos em `users` possuam o campo `username` salvo,
- * preenchendo contas antigas a partir do e-mail sintético no Firebase Auth.
+ * Garante que documentos legados em `users` possuam o campo `username` salvo,
+ * ignorando contas já migradas para Google OAuth.
  */
 async function resolveAndBackfillUsernames(
   adminAuth: Auth,
@@ -99,7 +73,7 @@ async function resolveAndBackfillUsernames(
       typeof data.username === "string" ? data.username.trim().toLowerCase() : "";
     if (storedUsername) {
       uidToUsername.set(docSnap.id, storedUsername);
-    } else {
+    } else if (data.authProvider !== "google") {
       missingUids.push(docSnap.id);
     }
   }
@@ -116,7 +90,7 @@ async function resolveAndBackfillUsernames(
     const page = await adminAuth.listUsers(1000, nextPageToken);
     for (const authUser of page.users) {
       if (missingSet.has(authUser.uid)) {
-        const login = loginFromEmail(authUser.email);
+        const login = loginFromLegacyEmail(authUser.email);
         if (login) {
           authEmailLogins.set(authUser.uid, login);
           uidToUsername.set(authUser.uid, login);
@@ -335,70 +309,4 @@ export async function runSigeducSyncIfNeeded(options?: {
   }
 
   return run;
-}
-
-/**
- * Retorna a projeção pública segura (sem UIDs ou e-mails) de todos os usuários
- * cadastrados ou pendentes de 1º acesso para exibição na tela inicial.
- */
-export async function getPublicDirectoryData(): Promise<PublicDirectoryResponse> {
-  const syncResult = await runSigeducSyncIfNeeded({ force: false });
-
-  const adminAuth = getAdminAuth();
-  const adminDb = getAdminFirestore();
-
-  const [usersSnap, allowedSnap] = await Promise.all([
-    adminDb.collection("users").get(),
-    adminDb.collection("allowed_users").get(),
-  ]);
-
-  const uidToUsername = await resolveAndBackfillUsernames(
-    adminAuth,
-    adminDb,
-    usersSnap.docs
-  );
-
-  const entriesByUsername = new Map<string, PublicDirectoryEntry>();
-
-  for (const allowedDoc of allowedSnap.docs) {
-    const data = allowedDoc.data();
-    const username = allowedDoc.id.trim().toLowerCase();
-    const name = typeof data.name === "string" ? data.name.trim() : "";
-    if (!username || !name || isGenericSystemAdmin(username, name)) continue;
-
-    entriesByUsername.set(username, {
-      username,
-      name,
-      role: normalizeRole(data.role),
-      status: "pending_first_login",
-    });
-  }
-
-  for (const userDoc of usersSnap.docs) {
-    const data = userDoc.data();
-    const username = uidToUsername.get(userDoc.id) ?? "";
-    const name = typeof data.name === "string" ? data.name.trim() : "";
-    if (!username || !name || isGenericSystemAdmin(username, name)) continue;
-
-    const mustChange = (data.mustChangePassword ?? true) === true;
-    entriesByUsername.set(username, {
-      username,
-      name,
-      role: normalizeRole(data.role),
-      status: mustChange ? "pending_password_change" : "authenticated",
-    });
-  }
-
-  const entries = Array.from(entriesByUsername.values()).sort((a, b) =>
-    a.name.localeCompare(b.name, "pt-BR")
-  );
-
-  return {
-    entries,
-    syncMeta: {
-      lastSyncAt: syncResult.lastSyncAt,
-      stale: syncResult.stale,
-      newlyAddedCount: syncResult.createdUsers.length,
-    },
-  };
 }

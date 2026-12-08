@@ -47,10 +47,10 @@ O sistema opera com sincronização em **tempo real** via Firebase Firestore. Qu
 ### 👩‍💼 Painel de Delegação da Secretaria
 - A Secretaria Escolar pode realizar agendamentos em nome de qualquer docente cadastrado, com consulta em tempo real à cota do professor selecionado e opção de liberação especial autorizada pelo Coordenador.
 
-### ⚡ Importação e Gestão de Usuários
-- Cadastro individual ou importação em lote de listas de professores (a partir de PDFs ou relatórios do SIGEduc).
-- Primeiro acesso seguro com fluxo obrigatório de alteração de senha (`/change-password`).
-- **Redefinição de senha pela Coordenação/Secretaria (sem e-mail):** tela `/senhas` com senha temporária `123456` e troca obrigatória no próximo acesso, preservando UID, reservas e histórico.
+### 🔐 Autenticação Exclusiva Google Institucional (`@enova.educacao.ba.gov.br`)
+- **Login Único via Google:** Elimina completamente usuário, senha inicial e solicitações de "esqueci minha senha".
+- **Domínio Institucional + Exceções:** Contas `@enova.educacao.ba.gov.br` acessam automaticamente (com reconhecimento automático de Direção/Coordenação via SIGEduc e preservação de histórico e cotas). E-mails externos (ex.: Gmail de convidado ou secretaria) podem ser liberados no `/admin`.
+- **Sincronização SIGEduc BA:** Mantém o cadastro escolar do CETEP Alberto Torres atualizado automaticamente para vínculo inteligente e seleção pela Secretaria.
 
 ### 📱 PWA (Progressive Web App) & Design System Modular
 - **Instalável como App:** Suporte completo a PWA para Android, iOS e Desktop com manifesto e Service Worker.
@@ -66,7 +66,7 @@ O sistema opera com sincronização em **tempo real** via Firebase Firestore. Qu
 * **PWA:** Service Worker nativo, Web App Manifest.
 * **Manipulação de Planilhas:** SheetJS (`xlsx`).
 * **Datas:** Date-fns com localização `pt-BR`.
-* **Back-end & Banco de Dados:** Firebase Firestore (Real-time NoSQL) e Firebase Authentication, com Firebase Admin SDK para redefinição de senha no servidor.
+* **Back-end & Banco de Dados:** Firebase Firestore (Real-time NoSQL) e Firebase Authentication (Google OAuth), com Firebase Admin SDK para validação institucional de sessão e sincronização SIGEduc no servidor.
 * **Deploy:** Vercel.
 
 ---

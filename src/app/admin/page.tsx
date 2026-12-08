@@ -6,7 +6,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useMemo } from "react";
 import { auth, db } from "@/lib/firebase";
-import { collection, query, where, onSnapshot, setDoc, doc, deleteDoc, writeBatch, serverTimestamp, addDoc } from "firebase/firestore";
+import { collection, query, onSnapshot, setDoc, updateDoc, doc, deleteDoc, writeBatch, serverTimestamp, addDoc } from "firebase/firestore";
 import { 
   Users, 
   Plus, 
@@ -15,7 +15,6 @@ import {
   FileText, 
   CheckCircle2, 
   Sparkles, 
-  UserPlus, 
   SlidersHorizontal, 
   Save, 
   Check, 
@@ -27,7 +26,8 @@ import {
   RotateCcw, 
   Edit3, 
   FlaskConical, 
-  KeyRound,
+  Mail,
+  ShieldCheck,
   Salad,
   HardHat,
   RefreshCw,
@@ -35,18 +35,29 @@ import {
 import { Header } from "@/components/Header";
 import { RoleBadge } from "@/components/RoleBadge";
 import { generateUsernameFromName, normalizeForComparison } from "@/lib/username-utils";
+import { isValidEmailFormat, normalizeEmail } from "@/lib/google-access-policy";
 
 interface AllowedUser {
-  id: string; // The username (matricula)
+  id: string; // Slug / identificador na lista escolar
   name: string;
   role?: string;
+  source?: string;
+}
+
+interface AllowedEmailException {
+  id: string; // E-mail normalizado
+  email: string;
+  name: string;
+  role: "professor" | "secretario" | "admin";
 }
 
 interface UserDoc {
   id: string; // The Firebase UID
   name: string;
   username?: string;
-  role: string;
+  email?: string;
+  authProvider?: string;
+  role: "professor" | "secretario" | "admin";
 }
 
 interface CustomQuotaDoc {
@@ -75,9 +86,10 @@ export default function AdminPage() {
   const router = useRouter();
 
   const [allowedUsers, setAllowedUsers] = useState<AllowedUser[]>([]);
+  const [allowedEmails, setAllowedEmails] = useState<AllowedEmailException[]>([]);
   const [registeredUsers, setRegisteredUsers] = useState<UserDoc[]>([]);
 
-  const [activeTab, setActiveTab] = useState<"single" | "bulk">("single");
+  const [activeTab, setActiveTab] = useState<"exception" | "bulk">("exception");
 
   // System Settings state (Weekly Quota & Per-Lab Quotas)
   const [weeklyQuotaInput, setWeeklyQuotaInput] = useState<number>(4);
@@ -173,15 +185,20 @@ export default function AdminPage() {
     savedSecretaryOverride,
   ]);
 
-  // Single form states
-  const [newUsername, setNewUsername] = useState("");
-  const [newName, setNewName] = useState("");
-  const [newRole, setNewRole] = useState<"professor" | "secretario">("professor");
+  // Exception e-mail form states (outside @enova.educacao.ba.gov.br)
+  const [newExceptionEmail, setNewExceptionEmail] = useState("");
+  const [newExceptionName, setNewExceptionName] = useState("");
+  const [newExceptionRole, setNewExceptionRole] = useState<"professor" | "secretario" | "admin">("professor");
 
-  // Bulk form states
+  // Bulk school roster form states
   const [bulkText, setBulkText] = useState("");
   const [bulkRole, setBulkRole] = useState<"professor" | "secretario">("professor");
   const [isImporting, setIsImporting] = useState(false);
+
+  // Active users management UI states
+  const [userSearch, setUserSearch] = useState("");
+  const [allowedSearch, setAllowedSearch] = useState("");
+  const [updatingRoleUid, setUpdatingRoleUid] = useState<string | null>(null);
 
   const [error, setError] = useState("");
   const [msg, setMsg] = useState("");
@@ -246,48 +263,58 @@ export default function AdminPage() {
       }
     });
 
-    // Listen to allowed_users
+    // Listen to allowed_users (SIGEduc / school roster waiting for Google link)
     const unsubAllowed = onSnapshot(collection(db, "allowed_users"), (snapshot) => {
       const data: AllowedUser[] = [];
-      snapshot.forEach(doc => {
-        const val = doc.data();
-        data.push({ id: doc.id, name: val.name || "", role: val.role });
+      snapshot.forEach((docSnap) => {
+        const val = docSnap.data();
+        data.push({
+          id: docSnap.id,
+          name: val.name || "",
+          role: val.role,
+          source: typeof val.source === "string" ? val.source : undefined,
+        });
       });
+      data.sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
       setAllowedUsers(data);
     });
 
-    // Listen to registered users (professores and secretarios)
-    const q = query(collection(db, "users"), where("role", "in", ["professor", "secretario"]));
-    const unsubRegistered = onSnapshot(q, (snapshot) => {
-      const data: UserDoc[] = [];
-      snapshot.forEach(doc => {
-        const val = doc.data();
+    // Listen to allowed_emails (external Gmail/email exceptions)
+    const unsubAllowedEmails = onSnapshot(collection(db, "allowed_emails"), (snapshot) => {
+      const data: AllowedEmailException[] = [];
+      snapshot.forEach((docSnap) => {
+        const val = docSnap.data();
+        const roleVal =
+          val.role === "admin" || val.role === "secretario" ? val.role : "professor";
         data.push({
-          id: doc.id,
+          id: docSnap.id,
+          email: typeof val.email === "string" ? val.email : docSnap.id,
+          name: typeof val.name === "string" ? val.name : docSnap.id,
+          role: roleVal,
+        });
+      });
+      data.sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+      setAllowedEmails(data);
+    });
+
+    // Listen to ALL registered users (professores, secretarios and admins)
+    const unsubRegistered = onSnapshot(query(collection(db, "users")), (snapshot) => {
+      const data: UserDoc[] = [];
+      snapshot.forEach((docSnap) => {
+        const val = docSnap.data();
+        const roleVal =
+          val.role === "admin" || val.role === "secretario" ? val.role : "professor";
+        data.push({
+          id: docSnap.id,
           name: val.name || "",
           username: typeof val.username === "string" ? val.username : undefined,
-          role: val.role || "professor",
+          email: typeof val.email === "string" ? val.email : undefined,
+          authProvider: typeof val.authProvider === "string" ? val.authProvider : undefined,
+          role: roleVal,
         });
       });
+      data.sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
       setRegisteredUsers(data);
-    }, () => {
-      // Fallback query if "in" index is building
-      const unsubAll = onSnapshot(collection(db, "users"), (snap) => {
-        const data: UserDoc[] = [];
-        snap.forEach(d => {
-          const val = d.data();
-          if (val.role !== "admin") {
-            data.push({
-              id: d.id,
-              name: val.name || "",
-              username: typeof val.username === "string" ? val.username : undefined,
-              role: val.role || "professor",
-            });
-          }
-        });
-        setRegisteredUsers(data);
-      });
-      return unsubAll;
     });
 
     // Listen to SIGEduc sync metadata
@@ -325,6 +352,7 @@ export default function AdminPage() {
     return () => {
       unsubSettings();
       unsubAllowed();
+      unsubAllowedEmails();
       unsubRegistered();
       unsubSigeducSync();
       unsubCustomQuotas();
@@ -617,7 +645,7 @@ export default function AdminPage() {
       setSigeducCreatedPreview(Array.isArray(data.createdUsers) ? data.createdUsers : []);
       if (createdCount > 0) {
         setSigeducSyncMsg(
-          `Sincronização concluída! ${createdCount} ${createdCount === 1 ? "novo usuário pré-cadastrado" : "novos usuários pré-cadastrados"} com senha padrão "123456" (${data.totalFromSigeduc} servidores verificados no SIGEduc).`
+          `Sincronização concluída! ${createdCount} ${createdCount === 1 ? "novo servidor adicionado" : "novos servidores adicionados"} à lista escolar para vínculo automático com o Google (${data.totalFromSigeduc} servidores verificados no SIGEduc).`
         );
       } else {
         setSigeducSyncMsg(
@@ -633,40 +661,75 @@ export default function AdminPage() {
     }
   };
 
-  const handleAddUser = async (e: React.FormEvent) => {
+  const handleAddExceptionEmail = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
     setMsg("");
 
-    if (!newUsername.trim() || !newName.trim()) {
-      setError("Preencha todos os campos.");
+    const emailClean = normalizeEmail(newExceptionEmail);
+    const nameClean = newExceptionName.trim();
+
+    if (!isValidEmailFormat(emailClean) || !nameClean) {
+      setError("Informe um e-mail Google válido e o nome completo na escola.");
       return;
     }
 
-    const cleanUsername = newUsername.trim().toLowerCase().replace(/\s+/g, "");
-
     try {
-       await setDoc(doc(db, "allowed_users", cleanUsername), {
-          name: newName.trim(),
-          role: newRole
-       });
-       if (user) {
-         await addDoc(collection(db, "logs"), {
-           professorId: user.uid,
-           professorName: user.name,
-           action: "user_authorization_create",
-           performedBy: { uid: user.uid, name: user.name, role: user.role },
-           details: `autorizou o acesso para ${newName.trim()} (${newRole}) com o usuário '${cleanUsername}'`,
-           timestamp: serverTimestamp(),
-         });
-       }
-       const roleLabel = newRole === "secretario" ? "Secretário(a)" : "Professor(a)";
-       setMsg(`Permissão criada para ${newName.trim()} (${roleLabel}) acessar com o usuário '${cleanUsername}' e senha '123456'.`);
-       setNewUsername("");
-       setNewName("");
-       setNewRole("professor");
+      await setDoc(doc(db, "allowed_emails", emailClean), {
+        email: emailClean,
+        name: nameClean,
+        role: newExceptionRole,
+        createdAt: serverTimestamp(),
+        createdBy: user?.name || "Coordenador",
+      });
+
+      if (user) {
+        await addDoc(collection(db, "logs"), {
+          professorId: user.uid,
+          professorName: user.name,
+          action: "exception_email_create",
+          performedBy: { uid: user.uid, name: user.name, role: user.role },
+          details: `liberou o e-mail de exceção '${emailClean}' para ${nameClean} (${newExceptionRole})`,
+          timestamp: serverTimestamp(),
+        });
+      }
+
+      const roleLabel =
+        newExceptionRole === "admin"
+          ? "Coordenação"
+          : newExceptionRole === "secretario"
+            ? "Secretário(a)"
+            : "Professor(a)";
+      setMsg(
+        `E-mail ${emailClean} liberado com sucesso para ${nameClean} (${roleLabel}) acessar via Google!`
+      );
+      setNewExceptionEmail("");
+      setNewExceptionName("");
+      setNewExceptionRole("professor");
     } catch {
-       setError("Erro ao salvar permissão.");
+      setError("Erro ao salvar exceção de e-mail.");
+    }
+  };
+
+  const handleRevokeExceptionEmail = async (emailId: string) => {
+    if (!confirm(`Revogar a liberação de exceção do e-mail "${emailId}"?`)) return;
+    setError("");
+    setMsg("");
+    try {
+      await deleteDoc(doc(db, "allowed_emails", emailId));
+      if (user) {
+        await addDoc(collection(db, "logs"), {
+          professorId: user.uid,
+          professorName: user.name,
+          action: "exception_email_revoke",
+          performedBy: { uid: user.uid, name: user.name, role: user.role },
+          details: `revogou a exceção de acesso do e-mail '${emailId}'`,
+          timestamp: serverTimestamp(),
+        });
+      }
+      setMsg(`Exceção do e-mail ${emailId} revogada.`);
+    } catch {
+      setError("Erro ao revogar exceção de e-mail.");
     }
   };
 
@@ -682,7 +745,9 @@ export default function AdminPage() {
         const docRef = doc(db, "allowed_users", u.username);
         batch.set(docRef, {
           name: u.name,
-          role: bulkRole
+          role: bulkRole,
+          source: "manual_import",
+          createdAt: serverTimestamp(),
         });
       }
 
@@ -693,12 +758,14 @@ export default function AdminPage() {
           professorName: user.name,
           action: "user_authorization_bulk",
           performedBy: { uid: user.uid, name: user.name, role: user.role },
-          details: `importou em lote ${parsedBulkUsers.length} usuários autorizados`,
+          details: `importou em lote ${parsedBulkUsers.length} nomes na lista escolar`,
           timestamp: serverTimestamp(),
         });
       }
       const roleLabel = bulkRole === "secretario" ? "Secretário(a)s" : "Professor(a)es";
-      setMsg(`Sucesso! ${parsedBulkUsers.length} ${roleLabel} foram cadastrados em lote. Todos usarão a senha padrão '123456' no primeiro acesso.`);
+      setMsg(
+        `Sucesso! ${parsedBulkUsers.length} ${roleLabel} adicionados à lista escolar para vínculo automático via Google @enova.`
+      );
       setBulkText("");
     } catch {
       setError("Erro ao importar em lote no banco de dados.");
@@ -716,29 +783,89 @@ export default function AdminPage() {
           professorName: user.name,
           action: "user_authorization_revoke",
           performedBy: { uid: user.uid, name: user.name, role: user.role },
-          details: `revogou a autorização do usuário '${id}'`,
+          details: `removeu '${id}' da lista escolar pendente`,
           timestamp: serverTimestamp(),
         });
       }
     } catch {}
   };
 
-  const handleDeleteUser = async (id: string) => {
-    if(!confirm("Atenção: Você tem certeza que deseja remover este usuário da lista de ativos?")) return;
+  const handleUpdateUserRole = async (
+    target: UserDoc,
+    nextRole: "professor" | "secretario" | "admin"
+  ) => {
+    if (target.role === nextRole) return;
+    if (target.id === user?.uid && nextRole !== "admin") {
+      setError("Você não pode remover seu próprio perfil de Coordenador por aqui.");
+      return;
+    }
+
+    setUpdatingRoleUid(target.id);
+    setError("");
     try {
-      await deleteDoc(doc(db, "users", id));
+      await updateDoc(doc(db, "users", target.id), {
+        role: nextRole,
+      });
+      if (user) {
+        await addDoc(collection(db, "logs"), {
+          professorId: user.uid,
+          professorName: user.name,
+          action: "user_role_update",
+          performedBy: { uid: user.uid, name: user.name, role: user.role },
+          details: `alterou o perfil de ${target.name} para '${nextRole}'`,
+          timestamp: serverTimestamp(),
+        });
+      }
+    } catch {
+      setError(`Não foi possível atualizar o perfil de ${target.name}.`);
+    } finally {
+      setUpdatingRoleUid(null);
+    }
+  };
+
+  const handleDeleteUser = async (target: UserDoc) => {
+    if (target.id === user?.uid) {
+      setError("Você não pode excluir seu próprio usuário ativo.");
+      return;
+    }
+    if (
+      !confirm(
+        `Atenção: deseja remover o vínculo ativo de "${target.name}"? Ao entrar novamente com @enova ou exceção liberada, ele poderá refazer o primeiro vínculo.`
+      )
+    )
+      return;
+    try {
+      await deleteDoc(doc(db, "users", target.id));
       if (user) {
         await addDoc(collection(db, "logs"), {
           professorId: user.uid,
           professorName: user.name,
           action: "user_delete",
           performedBy: { uid: user.uid, name: user.name, role: user.role },
-          details: `excluiu o cadastro ativo do usuário '${id}'`,
+          details: `excluiu o cadastro ativo de ${target.name} (${target.id})`,
           timestamp: serverTimestamp(),
         });
       }
     } catch {}
   };
+
+  const filteredAllowedUsers = useMemo(() => {
+    const q = allowedSearch.trim().toLowerCase();
+    if (!q) return allowedUsers;
+    return allowedUsers.filter(
+      (u) => u.name.toLowerCase().includes(q) || u.id.toLowerCase().includes(q)
+    );
+  }, [allowedUsers, allowedSearch]);
+
+  const filteredRegisteredUsers = useMemo(() => {
+    const q = userSearch.trim().toLowerCase();
+    if (!q) return registeredUsers;
+    return registeredUsers.filter(
+      (u) =>
+        u.name.toLowerCase().includes(q) ||
+        (u.email ?? "").toLowerCase().includes(q)
+    );
+  }, [registeredUsers, userSearch]);
 
   if (loading || !user || user.role !== 'admin') return null;
 
@@ -1642,7 +1769,7 @@ export default function AdminPage() {
                 Sincronização Automática — CETEP Alberto Torres (NTE 21)
               </h2>
               <p className="text-xs sm:text-sm text-gray-600 dark:text-gray-300 leading-relaxed">
-                O sistema consulta automaticamente o relatório público do SIGEduc a cada 6 horas, identifica novos professores (perfil <strong className="text-gray-800 dark:text-gray-100">Professor</strong>) e Direção/Coordenação Pedagógica (perfil <strong className="text-gray-800 dark:text-gray-100">Coordenação</strong>) e gera logins <code className="font-mono text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">nome.sobrenome</code> com senha inicial <code className="font-mono text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">123456</code>. Contas antigas nunca são removidas automaticamente.
+                O sistema consulta o relatório público do SIGEduc para identificar novos professores (perfil <strong className="text-gray-800 dark:text-gray-100">Professor</strong>) e Direção/Coordenação Pedagógica (perfil <strong className="text-gray-800 dark:text-gray-100">Coordenação</strong>), mantendo a lista escolar pronta para vínculo automático quando entrarem com o Google institucional <code className="font-mono text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">@enova.educacao.ba.gov.br</code> (e disponível para agendamentos pela Secretaria).
               </p>
             </div>
 
@@ -1696,12 +1823,12 @@ export default function AdminPage() {
                     <div className="flex bg-gray-100 dark:bg-gray-800 p-1 rounded-xl">
                       <button
                         type="button"
-                        onClick={() => { setActiveTab("single"); setError(""); setMsg(""); }}
+                        onClick={() => { setActiveTab("exception"); setError(""); setMsg(""); }}
                         className={`flex-1 py-2 text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-1.5 ${
-                          activeTab === "single" ? "bg-white dark:bg-gray-700 text-gray-900 dark:text-white shadow-sm" : "text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200"
+                          activeTab === "exception" ? "bg-white dark:bg-gray-700 text-gray-900 dark:text-white shadow-sm" : "text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200"
                         }`}
                       >
-                        <UserPlus className="w-3.5 h-3.5" /> Individual
+                        <Mail className="w-3.5 h-3.5" /> Exceção Google
                       </button>
                       <button
                         type="button"
@@ -1710,70 +1837,74 @@ export default function AdminPage() {
                           activeTab === "bulk" ? "bg-white dark:bg-gray-700 text-gray-900 dark:text-white shadow-sm" : "text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200"
                         }`}
                       >
-                        <FileText className="w-3.5 h-3.5 text-amber-500" /> Em Lote (Relatório)
+                        <FileText className="w-3.5 h-3.5 text-amber-500" /> Lista em Lote
                       </button>
                     </div>
 
                     {error && <p className="text-xs text-red-500 bg-red-50 dark:bg-red-950/40 p-3 border border-red-100 dark:border-red-900/60 rounded-lg font-medium">{error}</p>}
                     {msg && <p className="text-xs text-green-700 dark:text-emerald-400 bg-green-50 dark:bg-emerald-950/40 p-3 border border-green-200 dark:border-emerald-900/60 rounded-lg font-medium">{msg}</p>}
 
-                    {/* SINGLE USER FORM */}
-                    {activeTab === "single" ? (
-                      <form onSubmit={handleAddUser} className="space-y-4">
-                          <h2 className="text-sm font-bold text-gray-900 dark:text-white flex items-center gap-2">
-                             <Plus className="text-amber-500 w-4 h-4" /> Cadastrar Usuário Único
-                          </h2>
-                          
+                    {/* EXCEPTION EMAIL FORM */}
+                    {activeTab === "exception" ? (
+                      <form onSubmit={handleAddExceptionEmail} className="space-y-4">
                           <div className="space-y-1">
-                             <label className="text-xs font-bold text-gray-700 dark:text-gray-300">Nome Completo</label>
+                            <h2 className="text-sm font-bold text-gray-900 dark:text-white flex items-center gap-2">
+                               <ShieldCheck className="text-amber-500 w-4 h-4" /> Liberar E-mail de Exceção
+                            </h2>
+                            <p className="text-[11px] text-gray-500 dark:text-gray-400 leading-relaxed">
+                              Contas <code className="font-mono">@enova.educacao.ba.gov.br</code> já entram automaticamente. Use esta opção apenas para liberar um Gmail externo (ex.: convidado ou secretaria).
+                            </p>
+                          </div>
+
+                          <div className="space-y-1">
+                             <label className="text-xs font-bold text-gray-700 dark:text-gray-300">E-mail Google / Gmail</label>
                              <input 
-                               type="text" 
-                               placeholder="Ex: Maria dos Santos Silva" 
-                               value={newName} 
-                               onChange={e => {
-                                 setNewName(e.target.value);
-                                 if (!newUsername) {
-                                   const clean = e.target.value
-                                     .normalize("NFD")
-                                     .replace(/[\u0300-\u036f]/g, "")
-                                     .toLowerCase()
-                                     .replace(/[^a-z0-9]/g, ".");
-                                   setNewUsername(clean);
-                                 }
-                               }}
+                               type="email" 
+                               placeholder="Ex: professor.convidado@gmail.com" 
+                               value={newExceptionEmail} 
+                               onChange={e => setNewExceptionEmail(e.target.value)}
                                className="w-full text-sm font-semibold p-3 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded-xl text-gray-900 dark:text-white placeholder:text-gray-400 dark:placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-600 shadow-2xs" 
                              />
                           </div>
 
                           <div className="space-y-1">
-                             <label className="text-xs font-bold text-gray-700 dark:text-gray-300">Usuário de Acesso (Matrícula ou Login)</label>
+                             <label className="text-xs font-bold text-gray-700 dark:text-gray-300">Nome Oficial na Escola</label>
                              <input 
                                type="text" 
-                               placeholder="Ex: maria.silva ou 1234567" 
-                               value={newUsername} 
-                               onChange={e => setNewUsername(e.target.value)}
+                               list="school-roster-names"
+                               placeholder="Ex: Maria dos Santos Silva" 
+                               value={newExceptionName} 
+                               onChange={e => setNewExceptionName(e.target.value)}
                                className="w-full text-sm font-semibold p-3 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded-xl text-gray-900 dark:text-white placeholder:text-gray-400 dark:placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-600 shadow-2xs" 
                              />
-                             <p className="text-[11px] text-gray-500 dark:text-gray-400">Usado no campo &quot;Usuário / Matrícula&quot; na tela de login.</p>
+                             <datalist id="school-roster-names">
+                               {allProfessorsList.map((name) => (
+                                 <option key={name} value={name} />
+                               ))}
+                             </datalist>
+                             <p className="text-[11px] text-gray-500 dark:text-gray-400">
+                               Se usar o mesmo nome de um servidor da escola, cotas e reservas serão vinculadas automaticamente.
+                             </p>
                           </div>
 
                           <div className="space-y-1">
                              <label className="text-xs font-bold text-gray-700 dark:text-gray-300">Tipo de Perfil</label>
                              <select
-                               value={newRole}
-                               onChange={(e) => setNewRole(e.target.value as "professor" | "secretario")}
+                               value={newExceptionRole}
+                               onChange={(e) => setNewExceptionRole(e.target.value as "professor" | "secretario" | "admin")}
                                className="w-full text-sm font-bold p-3 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded-xl text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-600 shadow-2xs cursor-pointer"
                              >
                                <option value="professor" className="text-gray-900 dark:text-white font-semibold bg-white dark:bg-gray-800">Professor(a)</option>
                                <option value="secretario" className="text-gray-900 dark:text-white font-semibold bg-white dark:bg-gray-800">Secretário(a) / Gestor(a)</option>
+                               <option value="admin" className="text-gray-900 dark:text-white font-semibold bg-white dark:bg-gray-800">Coordenador(a) / Direção</option>
                              </select>
                           </div>
 
                           <button 
                             type="submit" 
-                            className="w-full py-3 bg-amber-600 hover:bg-amber-700 active:scale-[0.98] text-white font-bold text-sm rounded-xl shadow-lg shadow-amber-600/20 transition-all flex items-center justify-center gap-2"
+                            className="w-full py-3 bg-amber-600 hover:bg-amber-700 active:scale-[0.98] text-white font-bold text-sm rounded-xl shadow-lg shadow-amber-600/20 transition-all flex items-center justify-center gap-2 cursor-pointer"
                           >
-                             <Plus className="w-4 h-4" /> Autorizar Novo Usuário
+                             <Plus className="w-4 h-4" /> Liberar E-mail no Google Login
                           </button>
                       </form>
                     ) : (
@@ -1781,15 +1912,15 @@ export default function AdminPage() {
                       <div className="space-y-4">
                         <div>
                           <h2 className="text-sm font-bold text-gray-900 dark:text-white flex items-center gap-2">
-                             <Sparkles className="text-amber-500 w-4 h-4" /> Importação em Lote via Relatório
+                             <Sparkles className="text-amber-500 w-4 h-4" /> Importação em Lote na Lista Escolar
                           </h2>
                           <p className="text-xs text-gray-600 dark:text-gray-300 mt-1">
-                            Abra o arquivo PDF/relatório do Sigeduc ou quadro de horários, selecione todo o texto (<kbd className="bg-gray-100 dark:bg-gray-800 px-1 rounded border dark:border-gray-700">Ctrl+A</kbd>), copie (<kbd className="bg-gray-100 dark:bg-gray-800 px-1 rounded border dark:border-gray-700">Ctrl+C</kbd>) e cole aqui.
+                            Cole nomes copiados do SIGEduc/PDF para pré-popular a lista da escola (facilita o vínculo automático via Google <code className="font-mono">@enova</code> e agendamentos pela Secretaria).
                           </p>
                         </div>
 
                         <div className="space-y-1">
-                          <label className="text-xs font-bold text-gray-700 dark:text-gray-300">Perfil para os Usuários Importados</label>
+                          <label className="text-xs font-bold text-gray-700 dark:text-gray-300">Perfil para os Nomes Importados</label>
                           <select
                             value={bulkRole}
                             onChange={(e) => setBulkRole(e.target.value as "professor" | "secretario")}
@@ -1816,7 +1947,7 @@ export default function AdminPage() {
                           <div className="bg-amber-50/50 dark:bg-amber-950/40 border border-amber-200/60 dark:border-amber-800/60 rounded-xl p-3 space-y-2">
                             <div className="flex items-center justify-between text-xs">
                               <span className="font-bold text-amber-900 dark:text-amber-300">
-                                ✨ {parsedBulkUsers.length} professores identificados
+                                ✨ {parsedBulkUsers.length} nomes identificados
                               </span>
                               <span className="text-amber-700 dark:text-amber-400 text-[11px]">Pré-visualização</span>
                             </div>
@@ -1824,7 +1955,6 @@ export default function AdminPage() {
                               {parsedBulkUsers.map((u, idx) => (
                                 <div key={idx} className="flex items-center justify-between bg-white dark:bg-gray-800 px-2.5 py-1.5 rounded-lg border border-amber-100 dark:border-amber-900/60 text-xs">
                                   <span className="font-medium text-gray-800 dark:text-gray-200 truncate mr-2">{u.name}</span>
-                                  <span className="font-mono text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/80 px-1.5 py-0.5 rounded text-[11px] font-bold shrink-0">{u.username}</span>
                                 </div>
                               ))}
                             </div>
@@ -1837,7 +1967,7 @@ export default function AdminPage() {
                           disabled={parsedBulkUsers.length === 0 || isImporting}
                           className={`w-full py-3 font-bold text-sm rounded-xl shadow-lg transition-all flex items-center justify-center gap-2 ${
                             parsedBulkUsers.length > 0 && !isImporting
-                              ? "bg-amber-600 hover:bg-amber-700 active:scale-[0.98] text-white shadow-amber-600/20"
+                              ? "bg-amber-600 hover:bg-amber-700 active:scale-[0.98] text-white shadow-amber-600/20 cursor-pointer"
                               : "bg-gray-200 dark:bg-gray-800 text-gray-400 dark:text-gray-500 cursor-not-allowed"
                           }`}
                         >
@@ -1845,7 +1975,7 @@ export default function AdminPage() {
                             <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
                           ) : (
                             <>
-                              <CheckCircle2 className="w-4 h-4" /> Cadastrar {parsedBulkUsers.length} Usuários em Lote
+                              <CheckCircle2 className="w-4 h-4" /> Adicionar {parsedBulkUsers.length} Nomes à Lista
                             </>
                           )}
                         </button>
@@ -1854,44 +1984,102 @@ export default function AdminPage() {
                 </div>
             </section>
 
-            {/* USERS LISTS */}
+            {/* USERS & EXCEPTIONS LISTS */}
             <section className="lg:col-span-2 space-y-8">
                  
-                 {/* ALLOWED USERS */}
+                 {/* EXCEPTION EMAILS LIST */}
                  <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-800 overflow-hidden transition-colors">
                     <div className="bg-gray-50 dark:bg-gray-800 px-6 py-4 border-b border-gray-100 dark:border-gray-700 flex items-center justify-between">
                        <h2 className="text-sm font-bold text-gray-700 dark:text-gray-200 uppercase tracking-widest flex items-center gap-2">
-                         <Building2 className="w-4 h-4 text-indigo-500 dark:text-indigo-400" /> Usuários com Acesso Pré-Autorizado
+                         <Mail className="w-4 h-4 text-amber-500 dark:text-amber-400" /> E-mails de Exceção Liberados (Fora @enova)
                        </h2>
-                       <span className="text-xs font-bold text-indigo-600 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/90 px-2.5 py-1 rounded-full border border-indigo-100 dark:border-indigo-800">
-                         {allowedUsers.length} autorizados
+                       <span className="text-xs font-bold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/90 px-2.5 py-1 rounded-full border border-amber-200 dark:border-amber-800">
+                         {allowedEmails.length} {allowedEmails.length === 1 ? "exceção" : "exceções"}
                        </span>
                     </div>
                     <div className="p-0">
-                        {allowedUsers.length === 0 ? (
-                            <p className="p-6 text-sm text-gray-500 dark:text-gray-400 text-center">Nenhum usuário pré-autorizado ainda.</p>
+                        {allowedEmails.length === 0 ? (
+                            <p className="p-6 text-sm text-gray-500 dark:text-gray-400 text-center">
+                              Nenhuma exceção externa cadastrada. Apenas contas <code className="font-mono text-xs">@enova.educacao.ba.gov.br</code> e ADMs configurados no servidor possuem acesso no momento.
+                            </p>
                         ) : (
-                            <div className="overflow-x-auto max-h-[300px]">
+                            <div className="overflow-x-auto max-h-[260px]">
                             <table className="w-full text-sm text-left">
                                <thead className="bg-gray-50 dark:bg-gray-800/90 text-gray-600 dark:text-gray-300 text-xs uppercase sticky top-0 border-b border-gray-100 dark:border-gray-700">
                                   <tr>
-                                     <th className="px-6 py-3">Login / Matrícula</th>
-                                     <th className="px-6 py-3">Nome</th>
+                                     <th className="px-6 py-3">E-mail Google</th>
+                                     <th className="px-6 py-3">Nome Oficial</th>
                                      <th className="px-6 py-3">Perfil</th>
                                      <th className="px-6 py-3 text-right">Ação</th>
                                   </tr>
                                </thead>
                                <tbody>
-                                  {allowedUsers.map(u => (
+                                  {allowedEmails.map(item => (
+                                      <tr key={item.id} className="border-b border-gray-50 dark:border-gray-800 last:border-0 hover:bg-gray-50 dark:hover:bg-gray-800/60 transition-colors">
+                                          <td className="px-6 py-3.5 font-mono text-xs font-bold text-amber-700 dark:text-amber-300">{item.email}</td>
+                                          <td className="px-6 py-3.5 font-semibold text-gray-800 dark:text-gray-200">{item.name}</td>
+                                          <td className="px-6 py-3.5">
+                                             <RoleBadge role={item.role} size="xs" />
+                                          </td>
+                                          <td className="px-6 py-3.5 text-right">
+                                              <button onClick={() => handleRevokeExceptionEmail(item.id)} className="text-red-500 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 font-medium text-xs px-3 py-1 bg-red-50 dark:bg-red-950/50 hover:bg-red-100 dark:hover:bg-red-900/50 rounded-md transition-colors cursor-pointer">
+                                                 Revogar
+                                              </button>
+                                          </td>
+                                      </tr>
+                                  ))}
+                               </tbody>
+                            </table></div>
+                        )}
+                    </div>
+                 </div>
+
+                 {/* SIGEDUC / UNLINKED SCHOOL ROSTER */}
+                 <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-800 overflow-hidden transition-colors">
+                    <div className="bg-gray-50 dark:bg-gray-800 px-6 py-4 border-b border-gray-100 dark:border-gray-700 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                       <h2 className="text-sm font-bold text-gray-700 dark:text-gray-200 uppercase tracking-widest flex items-center gap-2">
+                         <Building2 className="w-4 h-4 text-indigo-500 dark:text-indigo-400" /> Lista SIGEduc / Aguardando 1º Acesso Google
+                       </h2>
+                       <div className="flex items-center gap-2">
+                         <input
+                           type="text"
+                           value={allowedSearch}
+                           onChange={(e) => setAllowedSearch(e.target.value)}
+                           placeholder="Buscar servidor..."
+                           className="text-xs px-3 py-1.5 rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 text-gray-800 dark:text-gray-200 outline-none focus:border-indigo-500"
+                         />
+                         <span className="text-xs font-bold text-indigo-600 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/90 px-2.5 py-1 rounded-full border border-indigo-100 dark:border-indigo-800 shrink-0">
+                           {allowedUsers.length} pendentes
+                         </span>
+                       </div>
+                    </div>
+                    <div className="p-0">
+                        {filteredAllowedUsers.length === 0 ? (
+                            <p className="p-6 text-sm text-gray-500 dark:text-gray-400 text-center">
+                              {allowedUsers.length === 0
+                                ? "Todos os servidores sincronizados já vincularam uma conta Google!"
+                                : "Nenhum servidor encontrado para esta busca."}
+                            </p>
+                        ) : (
+                            <div className="overflow-x-auto max-h-[280px]">
+                            <table className="w-full text-sm text-left">
+                               <thead className="bg-gray-50 dark:bg-gray-800/90 text-gray-600 dark:text-gray-300 text-xs uppercase sticky top-0 border-b border-gray-100 dark:border-gray-700">
+                                  <tr>
+                                     <th className="px-6 py-3">Nome na Escola (SIGEduc)</th>
+                                     <th className="px-6 py-3">Perfil Previsto</th>
+                                     <th className="px-6 py-3 text-right">Ação</th>
+                                  </tr>
+                               </thead>
+                               <tbody>
+                                  {filteredAllowedUsers.map(u => (
                                       <tr key={u.id} className="border-b border-gray-50 dark:border-gray-800 last:border-0 hover:bg-gray-50 dark:hover:bg-gray-800/60 transition-colors">
-                                          <td className="px-6 py-4 font-bold text-indigo-600 dark:text-indigo-400">{u.id}</td>
-                                          <td className="px-6 py-4 text-gray-600 dark:text-gray-200">{u.name}</td>
-                                          <td className="px-6 py-4">
+                                          <td className="px-6 py-3.5 font-semibold text-gray-800 dark:text-gray-200">{u.name}</td>
+                                          <td className="px-6 py-3.5">
                                              <RoleBadge role={u.role} size="xs" />
                                           </td>
-                                          <td className="px-6 py-4 text-right">
-                                              <button onClick={() => handleRevokeAllowed(u.id)} className="text-red-500 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 font-medium px-3 py-1 bg-red-50 dark:bg-red-950/50 hover:bg-red-100 dark:hover:bg-red-900/50 rounded-md transition-colors">
-                                                 Revogar
+                                          <td className="px-6 py-3.5 text-right">
+                                              <button onClick={() => handleRevokeAllowed(u.id)} className="text-red-500 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 font-medium text-xs px-3 py-1 bg-red-50 dark:bg-red-950/50 hover:bg-red-100 dark:hover:bg-red-900/50 rounded-md transition-colors cursor-pointer">
+                                                 Remover
                                               </button>
                                           </td>
                                       </tr>
@@ -1904,54 +2092,95 @@ export default function AdminPage() {
 
                  {/* REGISTERED USERS */}
                  <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-800 overflow-hidden transition-colors">
-                    <div className="bg-gray-50 dark:bg-gray-800 px-6 py-4 border-b border-gray-100 dark:border-gray-700 flex items-center justify-between">
+                    <div className="bg-gray-50 dark:bg-gray-800 px-6 py-4 border-b border-gray-100 dark:border-gray-700 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                        <h2 className="text-sm font-bold text-gray-700 dark:text-gray-200 uppercase tracking-widest flex items-center gap-2">
                          <Users className="w-4 h-4 text-green-500 dark:text-emerald-400" /> Usuários Ativos na Escola
                        </h2>
                        <div className="flex items-center gap-2">
-                         <button
-                           type="button"
-                           onClick={() => router.push("/senhas")}
-                           title="Redefinir senhas de usuários"
-                           className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-rose-50 dark:bg-rose-950/80 text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-900/60 font-bold text-[11px] transition-colors"
-                         >
-                           <KeyRound className="w-3.5 h-3.5" />
-                           <span className="hidden sm:inline">Redefinir senhas</span>
-                         </button>
-                         <span className="text-xs font-bold text-emerald-600 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/90 px-2.5 py-1 rounded-full border border-emerald-100 dark:border-emerald-800">
+                         <input
+                           type="text"
+                           value={userSearch}
+                           onChange={(e) => setUserSearch(e.target.value)}
+                           placeholder="Buscar nome ou e-mail..."
+                           className="text-xs px-3 py-1.5 rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 text-gray-800 dark:text-gray-200 outline-none focus:border-emerald-500"
+                         />
+                         <span className="text-xs font-bold text-emerald-600 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/90 px-2.5 py-1 rounded-full border border-emerald-100 dark:border-emerald-800 shrink-0">
                            {registeredUsers.length} ativos
                          </span>
                        </div>
                     </div>
                     <div className="p-0">
-                        {registeredUsers.length === 0 ? (
-                            <p className="p-6 text-sm text-gray-500 dark:text-gray-400 text-center">Nenhum usuário ativo encontrado no banco de dados.</p>
+                        {filteredRegisteredUsers.length === 0 ? (
+                            <p className="p-6 text-sm text-gray-500 dark:text-gray-400 text-center">Nenhum usuário ativo encontrado.</p>
                         ) : (
-                            <div className="overflow-x-auto max-h-[300px]">
+                            <div className="overflow-x-auto max-h-[380px]">
                             <table className="w-full text-sm text-left">
                                <thead className="bg-gray-50 dark:bg-gray-800/90 text-gray-600 dark:text-gray-300 text-xs uppercase sticky top-0 border-b border-gray-100 dark:border-gray-700">
                                   <tr>
-                                     <th className="px-6 py-3">Nome</th>
-                                     <th className="px-6 py-3">Perfil</th>
-                                     <th className="px-6 py-3">Status</th>
+                                     <th className="px-6 py-3">Nome & E-mail Google</th>
+                                     <th className="px-6 py-3">Perfil (Alterar)</th>
                                      <th className="px-6 py-3 text-right">Remoção</th>
                                   </tr>
                                </thead>
                                <tbody>
-                                  {registeredUsers.map(u => (
-                                      <tr key={u.id} className="border-b border-gray-50 dark:border-gray-800 last:border-0 hover:bg-gray-50 dark:hover:bg-gray-800/60 transition-colors">
-                                          <td className="px-6 py-4 font-bold text-gray-900 dark:text-white">{u.name}</td>
-                                          <td className="px-6 py-4">
-                                             <RoleBadge role={u.role} size="xs" />
-                                          </td>
-                                          <td className="px-6 py-4 text-emerald-600 dark:text-emerald-400 font-medium text-xs">Ativo e Autenticado</td>
-                                          <td className="px-6 py-4 text-right">
-                                              <button onClick={() => handleDeleteUser(u.id)} className="text-red-500 dark:text-red-400 hover:text-red-700 font-medium px-3 py-1 hover:bg-red-50 dark:hover:bg-red-950/50 rounded-md transition-colors">
-                                                 <Trash2 className="w-4 h-4 inline" /> Excluir Vínculo
-                                              </button>
-                                          </td>
-                                      </tr>
-                                  ))}
+                                  {filteredRegisteredUsers.map(u => {
+                                      const isGoogleLinked =
+                                        u.authProvider === "google" ||
+                                        (Boolean(u.email) && !u.email?.endsWith("@labschool.app"));
+                                      const isSelf = u.id === user?.uid;
+
+                                      return (
+                                        <tr key={u.id} className="border-b border-gray-50 dark:border-gray-800 last:border-0 hover:bg-gray-50 dark:hover:bg-gray-800/60 transition-colors">
+                                            <td className="px-6 py-4">
+                                              <div className="font-bold text-gray-900 dark:text-white flex items-center gap-2">
+                                                <span>{u.name}</span>
+                                                {isSelf && (
+                                                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-950 text-blue-600 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
+                                                    Você
+                                                  </span>
+                                                )}
+                                              </div>
+                                              {isGoogleLinked && u.email ? (
+                                                <div className="text-xs font-mono text-emerald-700 dark:text-emerald-400 mt-0.5">
+                                                  {u.email}
+                                                </div>
+                                              ) : (
+                                                <div className="text-[11px] text-amber-700 dark:text-amber-400 mt-0.5">
+                                                  Cadastro legado — aguardando 1º login via Google
+                                                </div>
+                                              )}
+                                            </td>
+                                            <td className="px-6 py-4">
+                                               <select
+                                                 value={u.role}
+                                                 disabled={isSelf || updatingRoleUid === u.id}
+                                                 onChange={(e) =>
+                                                   handleUpdateUserRole(
+                                                     u,
+                                                     e.target.value as "professor" | "secretario" | "admin"
+                                                   )
+                                                 }
+                                                 aria-label={`Perfil de ${u.name}`}
+                                                 className="text-xs font-bold px-2.5 py-1.5 rounded-lg bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-800 dark:text-gray-200 outline-none focus:border-amber-500 disabled:opacity-60 cursor-pointer"
+                                               >
+                                                 <option value="professor">Professor(a)</option>
+                                                 <option value="secretario">Secretário(a)</option>
+                                                 <option value="admin">Coordenador(a)</option>
+                                               </select>
+                                            </td>
+                                            <td className="px-6 py-4 text-right">
+                                                <button
+                                                  type="button"
+                                                  disabled={isSelf}
+                                                  onClick={() => handleDeleteUser(u)}
+                                                  className="text-red-500 dark:text-red-400 hover:text-red-700 font-medium text-xs px-3 py-1 hover:bg-red-50 dark:hover:bg-red-950/50 rounded-md transition-colors disabled:opacity-40 cursor-pointer"
+                                                >
+                                                   <Trash2 className="w-4 h-4 inline mr-1" /> Excluir Vínculo
+                                                </button>
+                                            </td>
+                                        </tr>
+                                      );
+                                  })}
                                </tbody>
                             </table></div>
                         )}

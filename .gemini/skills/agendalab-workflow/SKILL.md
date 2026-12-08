@@ -21,9 +21,10 @@ Sempre que concluir uma tarefa ou alteração de código/documentação no repos
    ```powershell
    node scripts/test_business_logic.mjs
    ```
-2. Rode os testes de política de redefinição de senha:
+2. Rode os testes de política Google OAuth e parser do SIGEduc:
    ```powershell
-   npm run test:password-reset
+   npm run test:google-auth
+   npm run test:sigeduc
    ```
 3. Valide o build completo de produção do Next.js (TypeScript + ESLint + bundling):
    ```powershell
@@ -85,7 +86,7 @@ Sempre que um laboratório for adicionado, renomeado ou tiver a cor alterada, ve
 
 - **Client vs. Admin SDK**:
   - Cliente (`src/lib/firebase.ts`) só acessa coleções permitidas por `firestore.rules`.
-  - Operações privilegiadas de usuário no Firebase Auth (como redefinir senha de terceiros ou futura aprovação/vinculação server-side) devem ficar em Route Handlers (`src/app/api/...`) usando `src/lib/firebase-admin.ts` com `export const runtime = "nodejs"`.
+  - Operações privilegiadas de usuário e vínculo de sessão Google (`POST /api/auth/google-session`, sincronização SIGEduc) ficam em Route Handlers (`src/app/api/...`) usando `src/lib/firebase-admin.ts` com `export const runtime = "nodejs"`.
 - **Auditoria Imutável (`logs`)**:
   - A coleção `logs` bloqueia `update` e `delete` em `firestore.rules`. Toda nova ação administrativa deve gravar um documento em `logs` contendo `professorId`, `professorName`, `action`, `performedBy`, `details` e `timestamp`.
 - **Normalização de Nomes e Logins**:

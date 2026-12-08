@@ -1,7 +1,7 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    
+
     // ==========================================
     // FUNÇÕES AUXILIARES DE AUTENTICAÇÃO E PERFIS
     // ==========================================
@@ -9,16 +9,20 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    function isRegisteredUser() {
+      return isLogged() && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
     function getUserData() {
       return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
     }
-    
+
     function isAdmin() {
-      return isLogged() && getUserData().role == 'admin';
+      return isRegisteredUser() && getUserData().role == 'admin';
     }
 
     function isSecretario() {
-      return isLogged() && getUserData().role == 'secretario';
+      return isRegisteredUser() && getUserData().role == 'secretario';
     }
 
     function isStaff() {
@@ -34,56 +38,54 @@ service cloud.firestore {
     }
 
     // ==========================================
-    // 2. USUÁRIOS E PERFIS
+    // 2. USUÁRIOS ATIVOS E PERFIS (Google OAuth)
     // ==========================================
+    // O autocadastro inicial de usuários verificados (@enova / exceções / ADM)
+    // ocorre exclusivamente no servidor (/api/auth/google-session via Admin SDK).
     match /users/{userId} {
-      allow read: if isLogged();
-      allow create: if isAdmin() || (isLogged() && request.auth.uid == userId);
-      allow update: if isAdmin() || (
-        isLogged() && request.auth.uid == userId 
-        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role'])
-      );
-      allow delete: if isAdmin();
+      allow read: if isRegisteredUser();
+      allow create, update, delete: if isAdmin();
     }
 
     // ==========================================
-    // 3. WHITELIST / PRÉ-CADASTRO (allowed_users)
+    // 3. EXCEÇÕES DE E-MAIL (FORA DE @enova)
+    // ==========================================
+    match /allowed_emails/{emailId} {
+      allow read, write: if isAdmin();
+    }
+
+    // ==========================================
+    // 4. CADASTRO ESCOLAR / LISTA SIGEDUC (allowed_users)
     // ==========================================
     match /allowed_users/{userId} {
-      // Checagem individual para 1º login
-      allow get: if true; 
-      // Coordenador (Admin) e Secretaria podem listar todos os pré-cadastrados para agendamento
-      allow list: if isStaff();
-      // Apenas o Admin pode cadastrar novas permissões ou importar em lote
-      allow create, update: if isAdmin();
-      // O usuário pode remover sua permissão após se registrar, ou o Admin pode revogar
-      allow delete: if isLogged() || isAdmin();
+      allow read: if isStaff();
+      allow create, update, delete: if isAdmin();
     }
 
     // ==========================================
-    // 4. AGENDAMENTOS DOS LABORATÓRIOS (schedules)
+    // 5. AGENDAMENTOS DOS LABORATÓRIOS (schedules)
     // ==========================================
     match /schedules/{scheduleId} {
-      allow read: if true; 
-      allow create: if isLogged() && (
+      allow read: if true;
+      allow create: if isRegisteredUser() && (
         request.auth.uid == request.resource.data.professorId || isStaff()
       );
       allow update, delete: if isStaff() || (
-        isLogged() && request.auth.uid == resource.data.professorId
+        isRegisteredUser() && request.auth.uid == resource.data.professorId
       );
     }
 
     // ==========================================
-    // 5. HISTÓRICO DE TRANSPARÊNCIA E AUDITORIA (logs)
+    // 6. HISTÓRICO DE TRANSPARÊNCIA E AUDITORIA (logs)
     // ==========================================
     match /logs/{logId} {
       allow read: if true;
-      allow create: if isLogged() && request.auth.uid == request.resource.data.professorId;
+      allow create: if isRegisteredUser() && request.auth.uid == request.resource.data.professorId;
       allow update, delete: if false;
     }
 
     // ==========================================
-    // 6. COTAS INDIVIDUAIS POR PROFESSOR (custom_quotas)
+    // 7. COTAS INDIVIDUAIS POR PROFESSOR (custom_quotas)
     // ==========================================
     match /custom_quotas/{docId} {
       allow read: if true;

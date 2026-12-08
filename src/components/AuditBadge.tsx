@@ -137,6 +137,46 @@ const ACTION_CONFIGS: Record<string, AuditActionMeta> = {
       "bg-rose-50 dark:bg-rose-950/80 border-rose-100 dark:border-rose-800 text-rose-600 dark:text-rose-400",
     icon: KeyRound,
   },
+  user_google_login: {
+    label: "Acesso Google",
+    badgeClass:
+      "bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800",
+    iconBgClass:
+      "bg-emerald-50 dark:bg-emerald-950/80 border-emerald-100 dark:border-emerald-800 text-emerald-600 dark:text-emerald-400",
+    icon: CheckCircle2,
+  },
+  user_google_migrated: {
+    label: "Vínculo Google",
+    badgeClass:
+      "bg-indigo-100 dark:bg-indigo-950/80 text-indigo-800 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800",
+    iconBgClass:
+      "bg-indigo-50 dark:bg-indigo-950/80 border-indigo-100 dark:border-indigo-800 text-indigo-600 dark:text-indigo-400",
+    icon: Users,
+  },
+  exception_email_create: {
+    label: "Exceção Liberada",
+    badgeClass:
+      "bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800",
+    iconBgClass:
+      "bg-emerald-50 dark:bg-emerald-950/80 border-emerald-100 dark:border-emerald-800 text-emerald-600 dark:text-emerald-400",
+    icon: CheckCircle2,
+  },
+  exception_email_revoke: {
+    label: "Exceção Revogada",
+    badgeClass:
+      "bg-purple-100 dark:bg-purple-950/80 text-purple-800 dark:text-purple-300 border-purple-200 dark:border-purple-800",
+    iconBgClass:
+      "bg-purple-50 dark:bg-purple-950/80 border-purple-100 dark:border-purple-800 text-purple-600 dark:text-purple-400",
+    icon: ShieldAlert,
+  },
+  user_role_update: {
+    label: "Perfil Atualizado",
+    badgeClass:
+      "bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800",
+    iconBgClass:
+      "bg-amber-50 dark:bg-amber-950/80 border-amber-100 dark:border-amber-800 text-amber-600 dark:text-amber-400",
+    icon: Users,
+  },
   sigeduc_auto_sync: {
     label: "Sincronização SIGEduc",
     badgeClass:

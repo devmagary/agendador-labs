@@ -9,8 +9,6 @@ import {
   Clock,
   Globe,
   HelpCircle,
-  KeyRound,
-  LockKeyhole,
   LogOut,
   ChevronRight,
   LogIn,
@@ -23,7 +21,7 @@ export interface MobileDrawerUser {
   name?: string | null;
   role?: string | null;
   uid?: string;
-  mustChangePassword?: boolean;
+  email?: string | null;
 }
 
 export interface MobileDrawerProps {
@@ -73,7 +71,6 @@ export const MobileDrawer: React.FC<MobileDrawerProps> = ({
   const isAuthenticated = Boolean(user);
   const isAdmin = user?.role === "admin";
   const isProfessor = user?.role === "professor";
-  const canManagePasswords = user?.role === "admin" || user?.role === "secretario";
 
   return (
     <div
@@ -147,33 +144,6 @@ export const MobileDrawer: React.FC<MobileDrawerProps> = ({
           </button>
         )}
 
-        {/* Password reset for staff (Coordinator/Secretary) */}
-        {canManagePasswords && (
-          <button
-            type="button"
-            onClick={() => handleNavigation("/senhas")}
-            className={`w-full flex items-center justify-between p-3 rounded-xl text-xs font-bold transition-all border ${
-              currentRoute === "/senhas"
-                ? "bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border-rose-300 dark:border-rose-800 shadow-xs"
-                : "bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-200 hover:bg-rose-50 dark:hover:bg-rose-950/40 border-gray-200 dark:border-gray-700"
-            }`}
-          >
-            <div className="flex items-center gap-2.5">
-              <div
-                className={`p-2 rounded-lg ${
-                  currentRoute === "/senhas"
-                    ? "bg-rose-600 text-white"
-                    : "bg-rose-100 dark:bg-rose-950/80 text-rose-700 dark:text-rose-300"
-                }`}
-              >
-                <KeyRound className="w-4 h-4" />
-              </div>
-              <span>Redefinir Senhas de Usuários</span>
-            </div>
-            <ChevronRight className="w-4 h-4 text-gray-400" />
-          </button>
-        )}
-
         {/* Logs & Ranking */}
         <button
           type="button"
@@ -239,27 +209,6 @@ export const MobileDrawer: React.FC<MobileDrawerProps> = ({
                 <HelpCircle className="w-4 h-4" />
               </div>
               <span>Tour Guiado (Como usar)</span>
-            </div>
-            <ChevronRight className="w-4 h-4 text-gray-400" />
-          </button>
-        )}
-
-        {/* Change password link */}
-        {isAuthenticated && (
-          <button
-            type="button"
-            onClick={() => handleNavigation("/change-password")}
-            className={`w-full flex items-center justify-between p-3 rounded-xl text-xs font-bold transition-all border ${
-              currentRoute === "/change-password"
-                ? "bg-amber-50 dark:bg-amber-950/60 text-amber-900 dark:text-amber-300 border-amber-300 dark:border-amber-700 shadow-xs"
-                : "bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700 border-gray-200 dark:border-gray-700"
-            }`}
-          >
-            <div className="flex items-center gap-2.5">
-              <div className="p-2 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 rounded-lg">
-                <LockKeyhole className="w-4 h-4" />
-              </div>
-              <span>Alterar Minha Senha</span>
             </div>
             <ChevronRight className="w-4 h-4 text-gray-400" />
           </button>

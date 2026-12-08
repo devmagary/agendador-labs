@@ -1,7 +1,7 @@
 # Plano de Evolução: Autenticação com Google (Gmail) no AgendaLab
 
-> **Status:** Planejamento Técnico Documentado (aguardando levantamento dos e-mails Gmail dos professores)  
-> **Objetivo:** Eliminar a dependência manual de criação de contas, senhas iniciais `"123456"` e atendimentos de *"Esqueci minha senha"* via WhatsApp, migrando o acesso para **Login com Google (OAuth 2.0)** via Firebase Authentication.
+> **Status:** Implementado (Login exclusivo via Google Institucional `@enova.educacao.ba.gov.br` + Exceções + ADM)  
+> **Resultado:** O login tradicional por usuário/senha (`@labschool.app`), o modal de *"Esqueci minha senha"* via WhatsApp e as rotas `/change-password`, `/senhas` e `/api/users/reset-password` foram completamente removidos. Agora o acesso é validado no servidor via `/api/auth/google-session` com vínculo inteligente ao cadastro SIGEduc e contas legadas.
 
 ---
 

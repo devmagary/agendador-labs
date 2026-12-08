@@ -2,618 +2,476 @@
 
 export const dynamic = "force-dynamic";
 
-import { useState, useEffect, useMemo, useRef, useCallback } from "react";
-import { signInWithEmailAndPassword, createUserWithEmailAndPassword } from "firebase/auth";
-import { doc, setDoc } from "firebase/firestore";
-import { auth, db } from "@/lib/firebase";
+import { useState, useEffect, useCallback, useMemo } from "react";
+import {
+  GoogleAuthProvider,
+  getRedirectResult,
+  signInWithPopup,
+  signInWithRedirect,
+  signOut,
+  type User as FirebaseUser,
+} from "firebase/auth";
+import { auth } from "@/lib/firebase";
 import { useAuth } from "@/contexts/AuthContext";
 import { useRouter } from "next/navigation";
 import {
   CalendarClock,
-  X,
-  Info,
-  MessageCircle,
-  Search,
-  Users,
   CheckCircle2,
-  Clock,
-  Copy,
-  Check,
-  RefreshCw,
   Globe,
+  History,
+  Search,
+  ShieldCheck,
+  UserCheck,
+  X,
 } from "lucide-react";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { RoleBadge } from "@/components/RoleBadge";
-import { normalizeForComparison } from "@/lib/username-utils";
+import type { RosterCandidate } from "@/lib/google-matching";
 import Link from "next/link";
 
-interface PublicDirectoryEntry {
-  username: string;
-  name: string;
-  role: "professor" | "admin" | "secretario";
-  status: "pending_first_login" | "pending_password_change" | "authenticated";
+interface PendingConfirmationState {
+  email: string;
+  displayName: string;
+  defaultName: string;
+  suggestedCandidates: RosterCandidate[];
+  allCandidates: RosterCandidate[];
 }
 
-interface DirectorySyncMeta {
-  lastSyncAt: string | null;
-  stale: boolean;
-  newlyAddedCount: number;
+function getAuthErrorCode(err: unknown): string {
+  if (typeof err === "object" && err !== null && "code" in err) {
+    const code = (err as { code?: unknown }).code;
+    return typeof code === "string" ? code : "";
+  }
+  return "";
 }
 
-type StatusFilter = "all" | "pending" | "authenticated";
-
-// WhatsApp do Prof. Thauan Silva para solicitações de redefinição de senha
-const WHATSAPP_THAUAN_NUMBER = "5575998645730";
-
-const buildWhatsAppLink = (username: string) => {
-  const name = username.trim();
-  const message = [
-    "Olá, Prof. Thauan Silva!",
-    "",
-    "Esqueci minha senha de acesso ao sistema de Agendamento de Labs e gostaria de solicitar a redefinição.",
-    name ? `Meu usuário/matrícula: ${name}` : "Meu usuário/matrícula: (informar)",
-    "",
-    "Desde já, obrigado(a)!",
-  ].join("\n");
-  return `https://wa.me/${WHATSAPP_THAUAN_NUMBER}?text=${encodeURIComponent(message)}`;
-};
+function createGoogleProvider(): GoogleAuthProvider {
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: "select_account" });
+  return provider;
+}
 
 export default function LoginPage() {
-  const [username, setUsername] = useState("");
-  const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
-  const [loadingAction, setLoadingAction] = useState(false);
-  const [showForgotPassword, setShowForgotPassword] = useState(false);
-
-  const [directoryEntries, setDirectoryEntries] = useState<PublicDirectoryEntry[]>([]);
-  const [syncMeta, setSyncMeta] = useState<DirectorySyncMeta | null>(null);
-  const [directoryLoading, setDirectoryLoading] = useState(true);
-  const [directoryError, setDirectoryError] = useState("");
-  const [searchQuery, setSearchQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
-  const [copiedUsername, setCopiedUsername] = useState<string | null>(null);
-
-  const passwordInputRef = useRef<HTMLInputElement>(null);
-
-  const { user, loading } = useAuth();
+  const { user, loading, refreshUser } = useAuth();
   const router = useRouter();
 
-  const loadDirectory = useCallback(async () => {
-    setDirectoryLoading(true);
-    setDirectoryError("");
-    try {
-      const response = await fetch("/api/public/directory", { cache: "no-store" });
-      const data = await response.json();
-      if (!response.ok) {
-        throw new Error(data?.error || "Não foi possível carregar a lista de logins.");
-      }
-      setDirectoryEntries(Array.isArray(data.entries) ? data.entries : []);
-      setSyncMeta(data.syncMeta ?? null);
-    } catch (err: unknown) {
-      setDirectoryError(
-        err instanceof Error
-          ? err.message
-          : "Não foi possível carregar a lista de logins."
-      );
-    } finally {
-      setDirectoryLoading(false);
-    }
-  }, []);
+  const [error, setError] = useState("");
+  const [loadingAction, setLoadingAction] = useState(false);
+  const [pendingConfirmation, setPendingConfirmation] =
+    useState<PendingConfirmationState | null>(null);
+  const [candidateSearch, setCandidateSearch] = useState("");
+  const [showAllCandidates, setShowAllCandidates] = useState(false);
 
-  // Redirect if already logged in
+  const completeGoogleSession = useCallback(
+    async (
+      fbUser: FirebaseUser,
+      payload?: { confirmCandidateId?: string; useDefaultName?: boolean }
+    ) => {
+      setLoadingAction(true);
+      setError("");
+
+      try {
+        const idToken = await fbUser.getIdToken(true);
+        const response = await fetch("/api/auth/google-session", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${idToken}`,
+          },
+          body: JSON.stringify(payload ?? {}),
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) {
+          await signOut(auth).catch(() => {});
+          setPendingConfirmation(null);
+          setError(
+            data?.error ||
+              "Acesso negado. Utilize seu e-mail institucional (@enova.educacao.ba.gov.br) ou uma conta liberada pela Coordenação."
+          );
+          return;
+        }
+
+        if (data.status === "needs_confirmation") {
+          setPendingConfirmation({
+            email: data.email || fbUser.email || "",
+            displayName: data.displayName || fbUser.displayName || "",
+            defaultName: data.defaultName || fbUser.displayName || "Professor",
+            suggestedCandidates: Array.isArray(data.suggestedCandidates)
+              ? data.suggestedCandidates
+              : [],
+            allCandidates: Array.isArray(data.allCandidates)
+              ? data.allCandidates
+              : [],
+          });
+          return;
+        }
+
+        setPendingConfirmation(null);
+        await refreshUser();
+        router.push("/dashboard");
+      } catch (err: unknown) {
+        await signOut(auth).catch(() => {});
+        setPendingConfirmation(null);
+        setError(
+          err instanceof Error
+            ? err.message
+            : "Erro ao validar sua conta Google. Tente novamente."
+        );
+      } finally {
+        setLoadingAction(false);
+      }
+    },
+    [refreshUser, router]
+  );
+
+  // Redireciona usuário já ativo para o painel principal
   useEffect(() => {
     if (!loading && user) {
-      if (user.mustChangePassword) {
-        router.push("/change-password");
-      } else {
-        router.push("/dashboard");
-      }
+      router.push("/dashboard");
     }
   }, [user, loading, router]);
 
+  // Trata retorno de signInWithRedirect (fallback em PWAs/dispositivos que bloqueiam popup)
   useEffect(() => {
-    if (!loading && !user) {
-      loadDirectory();
-    }
-  }, [loading, user, loadDirectory]);
+    let active = true;
+    getRedirectResult(auth)
+      .then((result) => {
+        if (!active || !result?.user) return;
+        void completeGoogleSession(result.user);
+      })
+      .catch((err: unknown) => {
+        if (!active) return;
+        const code = getAuthErrorCode(err);
+        if (code && code !== "auth/popup-closed-by-user") {
+          setError("Não foi possível concluir o login com o Google. Tente novamente.");
+        }
+      });
 
-  const counts = useMemo(() => {
-    let pending = 0;
-    let authenticated = 0;
-    for (const entry of directoryEntries) {
-      if (entry.status === "authenticated") authenticated++;
-      else pending++;
-    }
-    return {
-      all: directoryEntries.length,
-      pending,
-      authenticated,
+    return () => {
+      active = false;
     };
-  }, [directoryEntries]);
+  }, [completeGoogleSession]);
 
-  const filteredDirectory = useMemo(() => {
-    const queryNorm = normalizeForComparison(searchQuery);
-    return directoryEntries.filter((entry) => {
-      if (statusFilter === "pending" && entry.status === "authenticated") return false;
-      if (statusFilter === "authenticated" && entry.status !== "authenticated") return false;
-      if (!queryNorm) return true;
-      return (
-        normalizeForComparison(entry.name).includes(queryNorm) ||
-        normalizeForComparison(entry.username).includes(queryNorm)
-      );
-    });
-  }, [directoryEntries, searchQuery, statusFilter]);
-
-  const handleSelectDirectoryUser = (selectedUsername: string) => {
-    setUsername(selectedUsername);
-    setError("");
-    setTimeout(() => {
-      passwordInputRef.current?.focus();
-    }, 30);
-  };
-
-  const handleCopyUsername = async (e: React.MouseEvent, targetUsername: string) => {
-    e.stopPropagation();
-    try {
-      await navigator.clipboard.writeText(targetUsername);
-      setCopiedUsername(targetUsername);
-      setTimeout(() => setCopiedUsername(null), 1800);
-    } catch {
-      handleSelectDirectoryUser(targetUsername);
-    }
-  };
-
-  const formattedLastSync = useMemo(() => {
-    if (!syncMeta?.lastSyncAt) return null;
-    try {
-      return new Intl.DateTimeFormat("pt-BR", {
-        day: "2-digit",
-        month: "2-digit",
-        hour: "2-digit",
-        minute: "2-digit",
-      }).format(new Date(syncMeta.lastSyncAt));
-    } catch {
-      return null;
-    }
-  }, [syncMeta?.lastSyncAt]);
-
-  const handleLogin = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleGoogleLogin = async () => {
     setError("");
     setLoadingAction(true);
-
-    if (!username.trim() || !password.trim()) {
-      setError("Por favor, preencha todos os campos.");
-      setLoadingAction(false);
-      return;
-    }
-
-    const cleanUsername = username.trim().toLowerCase().replace(/\s+/g, '');
-    const email = `${cleanUsername}@labschool.app`;
+    const provider = createGoogleProvider();
 
     try {
-      await signInWithEmailAndPassword(auth, email, password);
-      // Success, useEffect will route
+      const result = await signInWithPopup(auth, provider);
+      await completeGoogleSession(result.user);
     } catch (err: unknown) {
-      const authErr = err as { code?: string; message?: string };
-      if (authErr.code === 'auth/user-not-found' || authErr.code === 'auth/invalid-credential' || authErr.code === 'auth/invalid-login-credentials') {
-        
-        // --- 1. MAGIC ADMIN CREATION ---
-        if (cleanUsername === "admin" && password === "123456") {
-          try {
-            const userCredential = await createUserWithEmailAndPassword(auth, email, password);
-            await setDoc(doc(db, "users", userCredential.user.uid), {
-              name: "Coordenador Geral",
-              username: cleanUsername,
-              role: "admin",
-              mustChangePassword: true
-            });
-            return;
-          } catch (createErr: unknown) {
-             const cErr = createErr as Error;
-             setError("Falha ao criar conta Admin inicial: " + cErr.message);
-             return;
-          }
-        }
+      const code = getAuthErrorCode(err);
 
-        // --- 2. PROFESSOR CHECK ALLOW LIST ---
-        if (password === "123456") {
-           try {
-              const { getDoc } = await import("firebase/firestore");
-              const allowedDoc = await getDoc(doc(db, "allowed_users", cleanUsername));
-              
-              if (allowedDoc.exists()) {
-                 const allowedData = allowedDoc.data();
-                 const userCredential = await createUserWithEmailAndPassword(auth, email, password);
-                 // Register in users
-                 await setDoc(doc(db, "users", userCredential.user.uid), {
-                   name: allowedData.name,
-                   username: cleanUsername,
-                   role: allowedData.role || "professor",
-                   mustChangePassword: true
-                 });
-                 // Remove from temporary allowed list
-                 const { deleteDoc } = await import("firebase/firestore");
-                 await deleteDoc(doc(db, "allowed_users", cleanUsername));
-              } else {
-                 setError("Acesso não autorizado pelo Coordenador ou Credenciais inválidas.");
-              }
-           } catch(e: unknown) {
-              setError("Erro ao verificar cadastro: " + (e as Error).message);
-           }
-        } else {
-             setError("Usuário não encontrado ou senha inválida. Tente novamente.");
+      if (code === "auth/popup-blocked") {
+        try {
+          await signInWithRedirect(auth, provider);
+          return;
+        } catch {
+          setError(
+            "O navegador bloqueou a janela do Google. Permita pop-ups para este site e tente novamente."
+          );
         }
+      } else if (
+        code === "auth/popup-closed-by-user" ||
+        code === "auth/cancelled-popup-request"
+      ) {
+        setError("");
+      } else if (code === "auth/operation-not-allowed") {
+        setError(
+          "O provedor Google ainda não foi ativado no Firebase Authentication deste projeto."
+        );
       } else {
-        setError("Erro ao fazer login: " + (authErr.message || "Erro desconhecido"));
+        setError("Falha ao conectar com sua conta Google. Tente novamente.");
       }
-    } finally {
       setLoadingAction(false);
     }
   };
 
-  if (loading || user) return null; // Avoid flicker
+  const handleConfirmCandidate = async (candidateId: string) => {
+    if (!auth.currentUser) {
+      setPendingConfirmation(null);
+      setError("Sessão Google expirada. Clique em Entrar com o Google novamente.");
+      return;
+    }
+    await completeGoogleSession(auth.currentUser, { confirmCandidateId: candidateId });
+  };
+
+  const handleUseDefaultGoogleName = async () => {
+    if (!auth.currentUser) {
+      setPendingConfirmation(null);
+      setError("Sessão Google expirada. Clique em Entrar com o Google novamente.");
+      return;
+    }
+    await completeGoogleSession(auth.currentUser, { useDefaultName: true });
+  };
+
+  const handleCancelConfirmation = async () => {
+    await signOut(auth).catch(() => {});
+    setPendingConfirmation(null);
+    setCandidateSearch("");
+    setShowAllCandidates(false);
+    setError("");
+  };
+
+  const filteredAllCandidates = useMemo(() => {
+    if (!pendingConfirmation) return [];
+    const query = candidateSearch.trim().toLowerCase();
+    if (!query) return pendingConfirmation.allCandidates;
+    return pendingConfirmation.allCandidates.filter((item) =>
+      item.name.toLowerCase().includes(query)
+    );
+  }, [pendingConfirmation, candidateSearch]);
+
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-gray-950 transition-colors">
+        <div className="w-8 h-8 border-4 border-blue-600 border-t-transparent rounded-full animate-spin" />
+      </div>
+    );
+  }
+
+  if (user) {
+    return null;
+  }
 
   return (
-    <main className="flex min-h-screen items-center justify-center p-4 sm:p-6 bg-gray-50 dark:bg-gray-950 transition-colors relative">
-      {/* FLOATING THEME TOGGLE */}
-      <div className="absolute top-4 right-4 sm:top-6 sm:right-6 z-10 flex items-center gap-2">
-        <Link
-          href="/calendario"
-          className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 text-xs font-bold text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors shadow-2xs"
-        >
-          <Globe className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
-          <span>Painel Público</span>
-        </Link>
+    <div className="min-h-screen relative flex flex-col justify-center items-center p-4 sm:p-6 bg-gray-50 dark:bg-gray-950 transition-colors">
+      {/* THEME TOGGLE TOP RIGHT */}
+      <div className="fixed top-4 right-4 sm:top-6 sm:right-6 z-40">
         <ThemeToggle variant="icon" />
       </div>
 
-      <div className="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-12 gap-6 items-start pt-12 sm:pt-8">
-        {/* COLUNA ESQUERDA: CARD DE LOGIN */}
-        <div className="lg:col-span-5 w-full max-w-md mx-auto lg:max-w-none bg-white dark:bg-gray-900 rounded-3xl shadow-xl overflow-hidden border border-gray-100 dark:border-gray-800 transition-colors">
-          <div className="bg-gradient-to-r from-blue-600 to-indigo-600 p-7 sm:p-8 text-center">
-            <CalendarClock className="w-12 h-12 text-white mx-auto mb-4" />
-            <h1 className="text-2xl font-bold text-white">Agendamento de Labs</h1>
-            <p className="text-blue-100 text-sm mt-2">Acesso do Professor e Coordenação</p>
-          </div>
-          
-          <form onSubmit={handleLogin} className="p-6 sm:p-8 space-y-5">
-            {error && (
-              <div className="bg-red-50 dark:bg-red-950/40 text-red-600 dark:text-red-400 p-3 rounded-xl text-sm transition-all duration-300 ease-in-out font-medium border border-red-100 dark:border-red-900/60">
-                {error}
-              </div>
-            )}
-            
-            <div className="space-y-2">
-              <label className="text-sm font-bold text-gray-700 dark:text-gray-300">Nome ou Matrícula</label>
-              <input
-                type="text"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                className="text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-gray-500 bg-white dark:bg-gray-800 w-full p-3 border border-gray-300 dark:border-gray-700 rounded-xl focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all outline-none"
-                placeholder="Ex: maria.silva"
-              />
-            </div>
-            
-            <div className="space-y-2">
-              <label className="text-sm font-bold text-gray-700 dark:text-gray-300">Senha</label>
-              <input
-                ref={passwordInputRef}
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-gray-500 bg-white dark:bg-gray-800 w-full p-3 border border-gray-300 dark:border-gray-700 rounded-xl focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all outline-none"
-                placeholder="Sua senha"
-              />
-              <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">
-                Dica: No primeiro acesso ou após uma redefinição, use a senha padrão &quot;123456&quot;
-              </p>
-              <div className="text-right">
-                <button
-                  type="button"
-                  onClick={() => setShowForgotPassword(true)}
-                  className="text-sm font-medium text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 hover:underline transition-colors"
-                >
-                  Esqueci minha senha
-                </button>
-              </div>
-            </div>
-
-            <button
-              disabled={loadingAction}
-              className="w-full py-3.5 bg-blue-600 hover:bg-blue-700 active:scale-[0.98] text-white font-bold rounded-xl shadow-lg shadow-blue-600/20 transition-all flex items-center justify-center"
-            >
-              {loadingAction ? (
-                 <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
-              ) : "Entrar ou Criar Acesso Primeira Vez"}
-            </button>
-          </form>
-        </div>
-
-        {/* COLUNA DIREITA: DIRETÓRIO PÚBLICO DE USUÁRIOS E STATUS */}
-        <section className="lg:col-span-7 w-full bg-white dark:bg-gray-900 rounded-3xl shadow-xl border border-gray-100 dark:border-gray-800 overflow-hidden transition-colors flex flex-col">
-          <div className="p-5 sm:p-6 border-b border-gray-100 dark:border-gray-800 bg-gray-50/70 dark:bg-gray-800/40 space-y-4">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-indigo-100 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400 flex items-center justify-center border border-indigo-200 dark:border-indigo-800 shrink-0">
-                  <Users className="w-5 h-5" />
-                </div>
-                <div>
-                  <h2 className="text-base sm:text-lg font-bold text-gray-900 dark:text-white leading-tight">
-                    Lista de Usuários &amp; Logins
-                  </h2>
-                  <p className="text-xs text-gray-500 dark:text-gray-400">
-                    Clique no seu nome para preencher o login e confira se a senha já foi ativada.
-                  </p>
-                </div>
-              </div>
-
-              {formattedLastSync && (
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 border border-gray-200 dark:border-gray-700">
-                  <RefreshCw className="w-3 h-3 text-sky-600 dark:text-sky-400" />
-                  SIGEduc: {formattedLastSync}
-                </span>
-              )}
-            </div>
-
-            {/* BUSCA + FILTROS */}
-            <div className="space-y-3">
-              <div className="relative">
-                <Search className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Buscar por nome ou login (ex: Maria ou maria.silva)..."
-                  className="w-full pl-10 pr-9 py-2.5 text-sm bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl text-gray-900 dark:text-white placeholder:text-gray-400 dark:placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all"
-                />
-                {searchQuery && (
-                  <button
-                    type="button"
-                    onClick={() => setSearchQuery("")}
-                    aria-label="Limpar busca"
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                )}
-              </div>
-
-              <div className="flex flex-wrap items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setStatusFilter("all")}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors border ${
-                    statusFilter === "all"
-                      ? "bg-blue-600 text-white border-blue-600 shadow-xs"
-                      : "bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 border-gray-200 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-700"
-                  }`}
-                >
-                  Todos ({counts.all})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setStatusFilter("pending")}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors border inline-flex items-center gap-1.5 ${
-                    statusFilter === "pending"
-                      ? "bg-amber-600 text-white border-amber-600 shadow-xs"
-                      : "bg-white dark:bg-gray-800 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/70 hover:bg-amber-50 dark:hover:bg-amber-950/40"
-                  }`}
-                >
-                  <Clock className="w-3.5 h-3.5" />
-                  Falta autenticar ({counts.pending})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setStatusFilter("authenticated")}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors border inline-flex items-center gap-1.5 ${
-                    statusFilter === "authenticated"
-                      ? "bg-emerald-600 text-white border-emerald-600 shadow-xs"
-                      : "bg-white dark:bg-gray-800 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/70 hover:bg-emerald-50 dark:hover:bg-emerald-950/40"
-                  }`}
-                >
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  Já autenticados ({counts.authenticated})
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {/* LISTA */}
-          <div className="p-4 sm:p-5">
-            {directoryLoading ? (
-              <div className="py-12 flex flex-col items-center justify-center gap-3 text-gray-500 dark:text-gray-400">
-                <div className="w-7 h-7 border-3 border-blue-600 border-t-transparent rounded-full animate-spin" />
-                <p className="text-xs font-semibold">Verificando lista de professores e status de acesso...</p>
-              </div>
-            ) : directoryError ? (
-              <div className="py-8 px-4 text-center space-y-3 bg-gray-50 dark:bg-gray-800/50 rounded-2xl border border-gray-200 dark:border-gray-800">
-                <p className="text-xs font-medium text-gray-600 dark:text-gray-300">{directoryError}</p>
-                <button
-                  type="button"
-                  onClick={loadDirectory}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
-                >
-                  <RefreshCw className="w-3.5 h-3.5" /> Tentar novamente
-                </button>
-              </div>
-            ) : filteredDirectory.length === 0 ? (
-              <div className="py-10 text-center text-xs text-gray-500 dark:text-gray-400">
-                Nenhum usuário encontrado para o filtro selecionado.
-              </div>
-            ) : (
-              <div className="max-h-[410px] overflow-y-auto pr-1 space-y-2">
-                {filteredDirectory.map((entry) => {
-                  const isSelected =
-                    username.trim().toLowerCase() === entry.username.toLowerCase();
-                  const isAuthenticated = entry.status === "authenticated";
-                  const statusLabel =
-                    entry.status === "authenticated"
-                      ? "Autenticado · Senha alterada"
-                      : entry.status === "pending_password_change"
-                        ? "Falta autenticar · Senha temporária (123456)"
-                        : "Falta autenticar · 1º acesso (123456)";
-
-                  return (
-                    <div
-                      key={`${entry.role}-${entry.username}`}
-                      onClick={() => handleSelectDirectoryUser(entry.username)}
-                      role="button"
-                      tabIndex={0}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter" || e.key === " ") {
-                          e.preventDefault();
-                          handleSelectDirectoryUser(entry.username);
-                        }
-                      }}
-                      className={`group w-full text-left p-3 rounded-2xl border transition-all cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 ${
-                        isSelected
-                          ? "bg-blue-50/90 dark:bg-blue-950/40 border-blue-400 dark:border-blue-600 ring-2 ring-blue-500/20"
-                          : "bg-gray-50/70 dark:bg-gray-800/40 border-gray-200/80 dark:border-gray-800 hover:bg-white dark:hover:bg-gray-800 hover:border-blue-300 dark:hover:border-blue-700"
-                      }`}
-                    >
-                      <div className="min-w-0 space-y-1">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="text-sm font-bold text-gray-900 dark:text-white truncate">
-                            {entry.name}
-                          </span>
-                          <RoleBadge
-                            role={entry.role}
-                            size="xs"
-                            customLabel={entry.role === "admin" ? "Coordenação" : undefined}
-                          />
-                        </div>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 font-mono text-xs font-bold text-blue-700 dark:text-blue-300">
-                            {entry.username}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={(e) => handleCopyUsername(e, entry.username)}
-                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-gray-500 dark:text-gray-400 hover:text-blue-600 dark:hover:text-blue-300 transition-colors"
-                            title="Copiar login"
-                          >
-                            {copiedUsername === entry.username ? (
-                              <>
-                                <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
-                                <span className="text-emerald-600 dark:text-emerald-400">Copiado</span>
-                              </>
-                            ) : (
-                              <>
-                                <Copy className="w-3 h-3" />
-                                <span>Copiar</span>
-                              </>
-                            )}
-                          </button>
-                        </div>
-                      </div>
-
-                      <span
-                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border shrink-0 self-start sm:self-center ${
-                          isAuthenticated
-                            ? "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800"
-                            : "bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800"
-                        }`}
-                      >
-                        {isAuthenticated ? (
-                          <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                        ) : (
-                          <Clock className="w-3.5 h-3.5 shrink-0" />
-                        )}
-                        <span>{statusLabel}</span>
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        </section>
+      {/* DECORATIVE AMBIENT GLOW */}
+      <div className="pointer-events-none fixed inset-0 overflow-hidden">
+        <div className="absolute -top-40 -right-40 w-96 h-96 bg-blue-500/10 dark:bg-blue-500/5 rounded-full blur-3xl" />
+        <div className="absolute -bottom-40 -left-40 w-96 h-96 bg-indigo-500/10 dark:bg-indigo-500/5 rounded-full blur-3xl" />
       </div>
 
-      {showForgotPassword && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
-          onClick={() => setShowForgotPassword(false)}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="forgot-password-title"
-            className="w-full max-w-md bg-white dark:bg-gray-900 rounded-2xl shadow-2xl border border-gray-100 dark:border-gray-800 p-6 transition-colors"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-start justify-between gap-4 mb-4">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-full bg-blue-100 dark:bg-blue-950/60 flex items-center justify-center shrink-0">
-                  <Info className="w-5 h-5 text-blue-600 dark:text-blue-400" />
-                </div>
-                <h2 id="forgot-password-title" className="text-lg font-bold text-gray-900 dark:text-white">
-                  Esqueci minha senha
-                </h2>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowForgotPassword(false)}
-                aria-label="Fechar"
-                className="p-1.5 rounded-lg text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
-              >
-                <X className="w-5 h-5" />
-              </button>
+      <div className="w-full max-w-md relative z-10">
+        <div className="bg-white dark:bg-gray-900 rounded-3xl shadow-xl shadow-gray-200/60 dark:shadow-black/40 border border-gray-100 dark:border-gray-800 overflow-hidden transition-colors">
+          {/* BRAND HEADER */}
+          <div className="bg-gradient-to-br from-blue-600 via-blue-700 to-indigo-800 px-6 py-8 sm:px-8 text-center">
+            <div className="w-14 h-14 bg-white/15 backdrop-blur-md rounded-2xl flex items-center justify-center mx-auto mb-3.5 shadow-inner border border-white/20">
+              <CalendarClock className="w-8 h-8 text-white" />
             </div>
-
-            <p className="text-sm text-gray-600 dark:text-gray-300 leading-relaxed">
-              Para recuperar ou redefinir sua senha, entre em contato com o professor responsável ou procure a Recepção da Secretária.
+            <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
+              AgendaLab
+            </h1>
+            <p className="text-blue-100 text-xs sm:text-sm font-medium mt-1">
+              Gestão de Laboratórios • CETEP Alberto Torres
             </p>
+          </div>
 
-            <ul className="mt-4 space-y-3">
-              <li className="flex items-start gap-2 text-sm text-gray-700 dark:text-gray-300 bg-gray-50 dark:bg-gray-800/60 rounded-xl p-3">
-                <span className="mt-0.5 font-bold text-blue-600 dark:text-blue-400">1.</span>
-                <span>
-                  Contacte o{" "}
-                  <a
-                    href={buildWhatsAppLink(username)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="font-bold text-green-600 dark:text-green-400 underline decoration-green-500/50 underline-offset-2 hover:text-green-700 dark:hover:text-green-300 hover:decoration-green-500 transition-colors"
-                    title="Enviar mensagem pelo WhatsApp"
+          <div className="p-6 sm:p-8 space-y-5">
+            {error && (
+              <div className="bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300 p-3.5 rounded-2xl text-xs sm:text-sm border border-red-200 dark:border-red-900/60 font-medium flex items-start gap-2.5 animate-fade-in">
+                <X className="w-4 h-4 shrink-0 mt-0.5 text-red-500" />
+                <span>{error}</span>
+              </div>
+            )}
+
+            {pendingConfirmation ? (
+              /* STEP 2: SCHOOL IDENTITY LINKING CONFIRMATION */
+              <div className="space-y-4 animate-fade-in">
+                <div className="p-3.5 rounded-2xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 space-y-1">
+                  <div className="flex items-center gap-2 text-xs font-bold text-blue-800 dark:text-blue-300 uppercase tracking-wider">
+                    <UserCheck className="w-4 h-4 shrink-0" />
+                    Confirmar Vínculo Escolar
+                  </div>
+                  <p className="text-xs text-blue-900 dark:text-blue-200 leading-relaxed">
+                    Conta Google conectada: <strong className="break-all">{pendingConfirmation.email}</strong>. Confirme seu nome oficial na escola para preservar suas reservas, cotas e perfil:
+                  </p>
+                </div>
+
+                {pendingConfirmation.suggestedCandidates.length > 0 && (
+                  <div className="space-y-2">
+                    <p className="text-[11px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                      Sugestões encontradas na lista da escola
+                    </p>
+                    <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+                      {pendingConfirmation.suggestedCandidates.map((cand) => (
+                        <button
+                          key={cand.id}
+                          type="button"
+                          disabled={loadingAction}
+                          onClick={() => void handleConfirmCandidate(cand.id)}
+                          className="w-full text-left p-3 rounded-xl border border-blue-200 dark:border-blue-800 bg-blue-50/40 dark:bg-blue-950/20 hover:bg-blue-50 dark:hover:bg-blue-950/50 transition-all flex items-center justify-between gap-2 cursor-pointer disabled:opacity-60"
+                        >
+                          <div className="min-w-0">
+                            <p className="text-sm font-bold text-gray-900 dark:text-white truncate">
+                              {cand.name}
+                            </p>
+                            <p className="text-[11px] text-gray-500 dark:text-gray-400">
+                              Clique para vincular seu Google a este cadastro
+                            </p>
+                          </div>
+                          <RoleBadge role={cand.role} size="xs" />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {pendingConfirmation.allCandidates.length > 0 && (
+                  <div className="space-y-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setShowAllCandidates((prev) => !prev)}
+                      className="text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+                    >
+                      {showAllCandidates
+                        ? "Ocultar lista completa da escola"
+                        : "Meu nome está diferente — buscar na lista completa"}
+                    </button>
+
+                    {showAllCandidates && (
+                      <div className="space-y-2 p-3 rounded-2xl bg-gray-50 dark:bg-gray-800/70 border border-gray-200 dark:border-gray-700">
+                        <div className="relative">
+                          <Search className="w-3.5 h-3.5 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                          <input
+                            type="text"
+                            value={candidateSearch}
+                            onChange={(e) => setCandidateSearch(e.target.value)}
+                            placeholder="Buscar nome na lista..."
+                            className="w-full pl-8 pr-3 py-2 text-xs rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 text-gray-900 dark:text-white outline-none focus:border-blue-500"
+                          />
+                        </div>
+                        <div className="max-h-40 overflow-y-auto space-y-1">
+                          {filteredAllCandidates.map((cand) => (
+                            <button
+                              key={cand.id}
+                              type="button"
+                              disabled={loadingAction}
+                              onClick={() => void handleConfirmCandidate(cand.id)}
+                              className="w-full text-left px-3 py-2 rounded-lg bg-white dark:bg-gray-900 hover:bg-blue-50 dark:hover:bg-blue-950/40 border border-gray-100 dark:border-gray-800 flex items-center justify-between gap-2 text-xs cursor-pointer disabled:opacity-60"
+                            >
+                              <span className="font-semibold text-gray-800 dark:text-gray-200 truncate">
+                                {cand.name}
+                              </span>
+                              <RoleBadge role={cand.role} size="xs" />
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                <div className="pt-2 border-t border-gray-100 dark:border-gray-800 space-y-2">
+                  <button
+                    type="button"
+                    disabled={loadingAction}
+                    onClick={() => void handleUseDefaultGoogleName()}
+                    className="w-full py-2.5 px-4 rounded-xl text-xs font-bold bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-800 dark:text-gray-200 transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
                   >
-                    Prof. Thauan Silva
-                  </a>
-                  {" "}
-                  <span className="text-xs text-gray-500 dark:text-gray-400">(abre o WhatsApp com a mensagem de solicitação)</span>
-                </span>
-              </li>
-              <li className="flex items-start gap-2 text-sm text-gray-700 dark:text-gray-300 bg-gray-50 dark:bg-gray-800/60 rounded-xl p-3">
-                <span className="mt-0.5 font-bold text-blue-600 dark:text-blue-400">2.</span>
-                <span>Ou vá até a <strong className="text-gray-900 dark:text-white">Recepção da Secretária</strong> para resetar a senha</span>
-              </li>
-            </ul>
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                    <span>
+                      Não estou na lista — entrar como &quot;{pendingConfirmation.defaultName}&quot;
+                    </span>
+                  </button>
 
-            <p className="text-xs text-gray-400 dark:text-gray-500 mt-4">
-              Após a redefinição, utilize a senha temporária padrão &quot;123456&quot; e crie uma nova senha no primeiro acesso.
-            </p>
+                  <button
+                    type="button"
+                    disabled={loadingAction}
+                    onClick={() => void handleCancelConfirmation()}
+                    className="w-full py-2 text-xs font-semibold text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 transition-colors cursor-pointer"
+                  >
+                    Cancelar e trocar conta Google
+                  </button>
+                </div>
+              </div>
+            ) : (
+              /* STEP 1: EXCLUSIVE INSTITUTIONAL GOOGLE LOGIN */
+              <div className="space-y-5">
+                <div className="space-y-2 text-center">
+                  <h2 className="text-lg font-bold text-gray-900 dark:text-white">
+                    Acesso Institucional
+                  </h2>
+                  <p className="text-xs sm:text-sm text-gray-600 dark:text-gray-300 leading-relaxed">
+                    Entre utilizando sua conta Google institucional da rede estadual{" "}
+                    <strong className="text-blue-700 dark:text-blue-400 font-bold">
+                      @enova.educacao.ba.gov.br
+                    </strong>
+                    .
+                  </p>
+                </div>
 
-            <a
-              href={buildWhatsAppLink(username)}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="mt-6 w-full py-3 bg-green-600 hover:bg-green-700 active:scale-[0.98] text-white font-bold rounded-xl transition-all flex items-center justify-center gap-2"
-            >
-              <MessageCircle className="w-5 h-5" />
-              Solicitar redefinição pelo WhatsApp
-            </a>
+                <button
+                  type="button"
+                  onClick={() => void handleGoogleLogin()}
+                  disabled={loadingAction}
+                  className="w-full py-3.5 px-4 rounded-2xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700/80 text-gray-900 dark:text-white font-bold text-sm shadow-sm hover:shadow transition-all active:scale-[0.98] disabled:opacity-60 flex items-center justify-center gap-3 cursor-pointer"
+                >
+                  {loadingAction ? (
+                    <>
+                      <div className="w-5 h-5 border-2 border-blue-600 border-t-transparent rounded-full animate-spin" />
+                      <span>Validando conta Google...</span>
+                    </>
+                  ) : (
+                    <>
+                      <svg
+                        className="w-5 h-5 shrink-0"
+                        viewBox="0 0 24 24"
+                        aria-hidden="true"
+                      >
+                        <path
+                          fill="#4285F4"
+                          d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
+                        />
+                        <path
+                          fill="#34A853"
+                          d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"
+                        />
+                        <path
+                          fill="#FBBC05"
+                          d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
+                        />
+                        <path
+                          fill="#EA4335"
+                          d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
+                        />
+                      </svg>
+                      <span>Entrar com o Google</span>
+                    </>
+                  )}
+                </button>
 
-            <button
-              type="button"
-              onClick={() => setShowForgotPassword(false)}
-              className="mt-3 w-full py-3 bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 active:scale-[0.98] text-gray-700 dark:text-gray-200 font-bold rounded-xl transition-all"
-            >
-              Fechar
-            </button>
+                <div className="rounded-2xl bg-slate-50 dark:bg-gray-800/70 border border-slate-200 dark:border-gray-700/80 p-3.5 flex items-start gap-2.5 text-left">
+                  <ShieldCheck className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />
+                  <p className="text-[11px] sm:text-xs text-gray-600 dark:text-gray-300 leading-relaxed">
+                    Não é mais necessário usuário ou senha. Caso utilize um Gmail externo autorizado em caráter de exceção pela Coordenação, basta selecioná-lo no botão acima.
+                  </p>
+                </div>
+
+                {/* PUBLIC ROUTES */}
+                <div className="pt-4 border-t border-gray-100 dark:border-gray-800 grid grid-cols-2 gap-2.5">
+                  <Link
+                    href="/calendario"
+                    className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs font-bold text-blue-700 dark:text-blue-300 bg-blue-50/80 dark:bg-blue-950/50 hover:bg-blue-100 dark:hover:bg-blue-900/50 border border-blue-200/80 dark:border-blue-800/80 transition-colors"
+                  >
+                    <Globe className="w-3.5 h-3.5 shrink-0" />
+                    <span>Painel Público</span>
+                  </Link>
+                  <Link
+                    href="/logs"
+                    className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50/80 dark:bg-emerald-950/50 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 border border-emerald-200/80 dark:border-emerald-800/80 transition-colors"
+                  >
+                    <History className="w-3.5 h-3.5 shrink-0" />
+                    <span>Histórico</span>
+                  </Link>
+                </div>
+              </div>
+            )}
           </div>
         </div>
-      )}
-    </main>
+
+        <p className="text-center text-[11px] text-gray-400 dark:text-gray-500 mt-5">
+          AgendaLab • Acesso restrito aos servidores do CETEP Recôncavo II Alberto Torres
+        </p>
+      </div>
+    </div>
   );
 }

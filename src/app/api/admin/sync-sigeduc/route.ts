@@ -6,6 +6,7 @@ import {
   getAdminFirestore,
 } from "@/lib/firebase-admin";
 import { runSigeducSyncIfNeeded } from "@/lib/sigeduc-firestore-sync";
+import { isAdminEmail } from "@/lib/google-access-policy";
 
 export const runtime = "nodejs";
 
@@ -79,7 +80,8 @@ export async function POST(request: Request) {
 
     const callerSnap = await adminDb.doc(`users/${decoded.uid}`).get();
     const caller = callerSnap.exists ? callerSnap.data() : null;
-    if (!caller || caller.role !== "admin") {
+    const hasAdminAccess = caller?.role === "admin" || isAdminEmail(decoded.email);
+    if (!hasAdminAccess) {
       return json(
         { error: "Apenas a Coordenação (admin) pode sincronizar com o SIGEduc.", code: "FORBIDDEN" },
         403
@@ -87,9 +89,9 @@ export async function POST(request: Request) {
     }
 
     const callerName =
-      typeof caller.name === "string" && caller.name.trim()
+      typeof caller?.name === "string" && caller.name.trim()
         ? caller.name.trim()
-        : "Coordenador";
+        : decoded.name || "Coordenador";
 
     const result = await runSigeducSyncIfNeeded({
       force: true,

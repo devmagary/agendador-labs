@@ -7,7 +7,9 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test:password-reset": "node scripts/test_password_reset_policy.mjs"
+    "test:google-auth": "node scripts/test_google_auth_policy.mjs",
+    "test:sigeduc": "node scripts/test_sigeduc_parser.mjs",
+    "test:logic": "node scripts/test_business_logic.mjs"
   },
   "dependencies": {
     "date-fns": "^4.1.0",

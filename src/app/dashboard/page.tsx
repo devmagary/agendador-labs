@@ -67,7 +67,7 @@ const PROFESSOR_TOUR_STEPS: TourStep[] = [
     title: "Bem-vindo(a) ao AgendaLab!",
     emoji: "👋",
     description:
-      "Vamos fazer um rápido tour para você aprender a agendar aulas nos laboratórios, escolher TV, trocar o tema e alterar sua senha. Leva menos de um minuto.",
+      "Vamos fazer um rápido tour para você aprender a agendar aulas nos laboratórios, escolher TV e trocar o tema. Leva menos de um minuto.",
   },
   {
     id: "labs",
@@ -107,14 +107,6 @@ const PROFESSOR_TOUR_STEPS: TourStep[] = [
     target: "tour-theme",
     description:
       "Toque aqui para alternar entre o modo claro e o modo escuro do aplicativo, de acordo com a sua preferência.",
-  },
-  {
-    id: "password",
-    title: "Alterar sua Senha",
-    emoji: "🔒",
-    target: "tour-password",
-    description:
-      "Sempre que quiser trocar sua senha de acesso, toque neste botão \"Trocar Senha\" no topo da tela.",
   },
 ];
 
@@ -156,15 +148,14 @@ export default function DashboardPage() {
   const [showTour, setShowTour] = useState(false);
 
   useEffect(() => {
-    if (!loading) {
-      if (!user) router.push("/");
-      else if (user.mustChangePassword) router.push("/change-password");
+    if (!loading && !user) {
+      router.push("/");
     }
   }, [user, loading, router]);
 
   // Show the onboarding tour the first time a professor opens the dashboard
   useEffect(() => {
-    if (!user || user.role !== "professor" || user.mustChangePassword) return;
+    if (!user || user.role !== "professor") return;
     try {
       let forced = false;
       if (typeof window !== "undefined") {
