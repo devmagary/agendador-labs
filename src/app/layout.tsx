@@ -36,6 +36,9 @@ export const metadata: Metadata = {
       { url: "/icons/apple-touch-icon.png", sizes: "180x180", type: "image/png" },
     ],
   },
+  verification: {
+    google: "VL54OZvG2VuVUYUpoH6VUN-zSyOpP2AnvG9lVRRMogs",
+  },
 };
 
 export const viewport: Viewport = {
